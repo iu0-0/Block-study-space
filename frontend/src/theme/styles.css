@@ -20,7 +20,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 :focus-visible { outline: 3px solid #ffc94d; outline-offset: 2px; }
 [hidden] { display: none !important; }
 
-.app { position: relative; height: 100vh; height: 100dvh; min-height: 560px; overflow: hidden; }
+.app { position: relative; height: 100vh; height: 100dvh; min-height: 360px; overflow: hidden; }
 .scene { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; background: #2a1f3d; }
 
 .topbar { position: relative; z-index: 10; display: flex; justify-content: space-between; align-items: center; padding: 8px 20px; background: var(--glass); border-bottom: 1px solid var(--glass-line); color: #fff6ee; }
@@ -34,6 +34,12 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .now-playing { position: absolute; z-index: 5; top: 84px; left: 24px; display: flex; align-items: center; gap: 14px; padding: 10px 22px 10px 14px; border-radius: 40px; background: var(--glass); border: 2px solid var(--glass-line); color: #fff6ee; text-align: left; }
 .track { display: grid; }
 .track small { color: #dcb6f5; }
+.track strong { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track span { color: #fff6ee; font-size: .78rem; }
+.spotify-controls { display: flex; gap: 5px; align-items: center; }
+.spotify-controls button { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border: 1px solid var(--glass-line); border-radius: 50%; background: rgba(255, 255, 255, .12); color: #fff6ee; }
+.spotify-player { width: 300px; height: 80px; overflow: hidden; border-radius: 10px; }
+.spotify-player iframe { width: 100%; height: 80px; border: 0; }
 .spin { display: grid; animation: spin 3s linear infinite; }
 .wave { display: flex; align-items: center; gap: 2px; height: 30px; }
 .wave i { width: 3px; background: #c79bf0; }
@@ -134,16 +140,83 @@ textarea { width: 100%; resize: vertical; }
 .signin h1 { margin: 0; }
 .signin input { text-align: center; flex: none; }
 
+@media (max-width: 1100px) {
+  .brand span { font-size: 1.1rem; }
+  .hero { top: 22%; }
+  .hero h1 { font-size: clamp(2.4rem, 7vw, 4.2rem); }
+  .widgets { right: 14px; }
+  .dock.left { left: 14px; }
+  .dock.right { right: 14px; }
+  .panel { max-height: calc(100dvh - 86px); }
+  .panel-body { max-height: calc(100dvh - 148px); }
+}
+
 @media (max-width: 820px) {
-  .todo-card { display: none; }
-  .brand span { font-size: 1rem; }
-  .hero { top: 26%; }
-  .widgets { top: auto; bottom: 110px; }
-  .dock { gap: 8px; }
-  .dock.left { left: 8px; bottom: 16px; }
-  .dock.right { right: 8px; bottom: 92px; }
-  .widgets { right: 8px; bottom: 176px; }
-  .dock-btn { width: 54px; height: 54px; }
-  .panel { left: 8px !important; top: 70px !important; width: calc(100vw - 16px) !important; }
+  .topbar { min-height: 58px; padding: 7px 10px; }
+  .brand { gap: 6px; }
+  .brand span { display: none; }
+  .user-btn { max-width: 58vw; gap: 8px; }
+  .user-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar-avatar { width: 34px; height: 34px; }
+  .menu { right: 8px; min-width: 150px; }
+
+  .hero { top: 20%; width: calc(100vw - 32px); }
+  .hero h1 { font-size: clamp(2.2rem, 12vw, 3.5rem); }
+  .hero p { font-size: clamp(.85rem, 4vw, 1.1rem); }
+  .hero p b { margin: 0 5px; }
+
+  .widgets { top: auto; right: 8px; bottom: 82px; flex-direction: row; gap: 8px; }
+  .mini-clock { position: absolute; right: 0; bottom: 64px; }
+  .dock { gap: 6px; }
+  .dock.left { left: 8px; right: auto; bottom: 10px; }
+  .dock.right { right: 8px; bottom: 10px; }
+  .dock-btn { width: 52px; height: 52px; border-radius: 12px; }
+  .switch span { width: 34px; height: 34px; }
+
+  .now-playing { top: 68px; left: 8px; max-width: calc(100vw - 16px); padding: 8px 12px 8px 8px; }
+  .track { max-width: 130px; }
+  .track span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .spotify-player { display: none; }
+  .wave { display: none; }
+
+  .panel {
+    left: 8px !important;
+    right: 8px;
+    top: 66px !important;
+    width: calc(100vw - 16px) !important;
+    max-height: calc(100dvh - 82px);
+  }
+  .panel-head { min-height: 44px; }
+  .panel-body { max-height: calc(100dvh - 126px); padding: 10px; }
+  .messages { height: min(42dvh, 250px); }
+  .row { flex-wrap: wrap; }
+  .row input { min-width: 120px; }
+  .chat .row { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .chat .row select { grid-column: 1 / -1; width: 100%; }
+
+  .modal, .signin { width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; }
+  .profile-picture { align-items: flex-start; }
+  .profile-preview { width: 84px; height: 84px; }
+}
+
+@media (max-width: 560px) {
+  .app { min-height: 320px; }
+  .hero { top: 16%; }
+  .hero p { white-space: normal; }
+  .widgets { bottom: 76px; }
+  .dock.left { gap: 4px; }
+  .dock.left .switch { display: none; }
+  .dock-btn { width: 48px; height: 48px; }
+  .dock.right { bottom: 76px; }
+  .dock.left { bottom: 12px; }
+  .widgets { bottom: 12px; flex-direction: row-reverse; }
+  .widgets .dock-btn { width: 48px; height: 48px; }
+  .modal, .signin { padding: 16px; border-radius: 12px; }
+  .profile-picture { flex-direction: column; align-items: center; text-align: center; }
+  .profile-picture-actions { align-items: center; }
+  .todo-list-create { align-items: stretch; }
+  .todo-list-create input { min-width: 0; }
+  .list li { gap: 4px; }
+  .list li label { min-width: 0; overflow-wrap: anywhere; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

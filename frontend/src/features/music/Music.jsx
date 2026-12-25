@@ -1,62 +1,93 @@
 import { useEffect, useRef, useState } from 'react'
 import PixelIcon from '../../components/PixelIcon.jsx'
 
-// Placeholder lo-fi loop generated in the browser. Replace with the admin's
-// royalty-free tracks (GET /tracks) once the backend exists.
-const CHORDS = [[220, 261.6, 329.6, 392], [174.6, 220, 261.6, 329.6], [261.6, 329.6, 392, 493.9], [196, 246.9, 293.7, 349.2]]
+const PLAYLIST_URI = 'spotify:playlist:7H8fXJlcrJ4fxL8eJwT0nm'
 
 export default function Music() {
+  const host = useRef(null)
+  const controller = useRef(null)
+  const [ready, setReady] = useState(false)
   const [playing, setPlaying] = useState(false)
-  const audio = useRef(null)
+  const [title, setTitle] = useState('Spotify playlist')
+  const [artist, setArtist] = useState('')
 
-  function stop() {
-    if (!audio.current) return
-    clearInterval(audio.current.loop)
-    audio.current.ctx.close()
-    audio.current = null
-  }
+  useEffect(() => {
+    window.onSpotifyIframeApiReady = (Spotify) => {
+      if (!host.current) return
+      Spotify.createController(host.current, {
+        uri: PLAYLIST_URI,
+        width: '100%',
+        height: 80,
+        theme: 'dark',
+      }, (embedController) => {
+        controller.current = embedController
+        setReady(true)
 
-  function toggle() {
-    if (playing) {
-      stop()
-      return setPlaying(false)
-    }
-    const Ctx = window.AudioContext || window.webkitAudioContext
-    const ctx = new Ctx()
-    const filter = ctx.createBiquadFilter()
-    filter.frequency.value = 900
-    filter.connect(ctx.destination)
-    let n = 0
-    const chord = () => {
-      const t = ctx.currentTime
-      CHORDS[n++ % CHORDS.length].forEach((f, i) => {
-        const o = ctx.createOscillator()
-        const g = ctx.createGain()
-        o.type = 'triangle'
-        o.frequency.value = f
-        g.gain.setValueAtTime(0, t + i * 0.09)
-        g.gain.linearRampToValueAtTime(0.05, t + i * 0.09 + 0.3)
-        g.gain.exponentialRampToValueAtTime(0.001, t + 3.4)
-        o.connect(g).connect(filter)
-        o.start(t + i * 0.09)
-        o.stop(t + 3.5)
+        embedController.addListener('ready', () => setReady(true))
+        embedController.addListener('playback_update', (event) => {
+          const data = event.data || {}
+          setPlaying(data.isPaused === false)
+
+          const track = data.track || data
+          const metadata = track.metadata || {}
+          if (metadata.title) setTitle(metadata.title)
+          if (metadata.artist_name) setArtist(metadata.artist_name)
+          else if (metadata.artists?.[0]?.name) setArtist(metadata.artists[0].name)
+        })
       })
     }
-    chord()
-    audio.current = { ctx, loop: setInterval(chord, 3200) }
-    setPlaying(true)
+
+    if (window.SpotifyIframeApi) {
+      window.onSpotifyIframeApiReady(window.SpotifyIframeApi)
+    } else if (!document.querySelector('script[data-spotify-embed-api]')) {
+      const script = document.createElement('script')
+      script.src = 'https://open.spotify.com/embed/iframe-api/v1'
+      script.async = true
+      script.dataset.spotifyEmbedApi = 'true'
+      document.body.appendChild(script)
+    }
+
+    return () => {
+      controller.current?.destroy()
+      controller.current = null
+    }
+  }, [])
+
+  function toggle() {
+    if (!controller.current) return
+    controller.current.togglePlay()
   }
 
-  useEffect(() => stop, [])
+  function previous() {
+    const current = controller.current
+    if (!current) return
+    if (typeof current.previousTrack === 'function') current.previousTrack()
+    else if (typeof current.previous === 'function') current.previous()
+  }
+
+  function next() {
+    const current = controller.current
+    if (!current) return
+    if (typeof current.nextTrack === 'function') current.nextTrack()
+    else if (typeof current.next === 'function') current.next()
+  }
 
   return (
-    <button className="now-playing" onClick={toggle} aria-pressed={playing}>
+    <div className="now-playing">
       <span className={playing ? 'spin' : ''}><PixelIcon name="disc" size={40} /></span>
-      <span className={`wave ${playing ? 'live' : ''}`} aria-hidden="true">{Array.from({ length: 11 }, (_, i) => <i key={i} style={{ '--i': i, height: 6 + ((i * 7) % 5) * 5 }} />)}</span>
-      <span className="track">
-        <small>{playing ? 'Now playing' : 'Click to play'}</small>
-        <strong>Lo-Fi Study Beats</strong>
-      </span>
-    </button>
+      <div className="track">
+        <small>{playing ? 'Now playing' : ready ? 'Spotify playlist' : 'Loading playlist...'}</small>
+        <strong>{title}</strong>
+        {artist && <span>{artist}</span>}
+      </div>
+      <div className="spotify-controls" aria-label="Playlist controls">
+        <button type="button" onClick={previous} disabled={!ready} aria-label="Previous track">◀</button>
+        <button type="button" onClick={toggle} disabled={!ready} aria-label={playing ? 'Pause playlist' : 'Play playlist'}>
+          {playing ? 'Ⅱ' : '▶'}
+        </button>
+        <button type="button" onClick={next} disabled={!ready} aria-label="Next track">▶|</button>
+      </div>
+      <div ref={host} className="spotify-player" aria-label="Spotify playlist player" />
+    </div>
   )
 }

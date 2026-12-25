@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { isDemo, makeFlashcards } from '../../lib/api.js'
+import { makeFlashcards } from '../../lib/api.js'
 
 export default function Flashcards({ doc }) {
   const [queue, setQueue] = useState(null)
@@ -28,8 +28,8 @@ export default function Flashcards({ doc }) {
   if (!queue?.length)
     return (
       <div className="center">
-        <p className="muted">{queue ? 'All cards done.' : isDemo ? 'Sample cards for now.' : doc ? `Cards from ${doc.name}` : 'Upload a PDF in chat first.'}</p>
-        <button className="btn" onClick={load} disabled={busy || (!isDemo && !doc)}>{busy ? 'Making cards…' : 'Make flashcards'}</button>
+        <p className="muted">{queue ? 'All cards done.' : doc ? `Cards from ${doc.name}` : 'Upload a PDF in chat first.'}</p>
+        <button className="btn" onClick={load} disabled={busy || !doc}>{busy ? 'Making cards…' : 'Make flashcards'}</button>
         {error && <p className="error">{error}</p>}
       </div>
     )

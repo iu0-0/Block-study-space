@@ -1,4 +1,5 @@
 import logging
+import threading
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -7,6 +8,7 @@ from fastapi.responses import JSONResponse
 from .config import settings
 from .routers import auth, chat, documents, flashcards, notes, pomodoro, quizzes, todos, tracks, translate, voice
 from .services.sarvam_client import SarvamError
+from .services import embeddings
 
 logging.basicConfig(level=logging.INFO)
 if settings.jwt_secret.startswith("change-me"):
@@ -15,6 +17,18 @@ if settings.jwt_secret.startswith("change-me"):
 app = FastAPI(title="Block Study Space API")
 app.add_middleware(CORSMiddleware, allow_origins=[settings.frontend_origin], allow_credentials=True,
                    allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type"])
+
+
+@app.on_event("startup")
+def warm_embedding_model():
+    def load():
+        try:
+            embeddings.warm()
+            logging.info("Embedding model ready.")
+        except Exception:
+            logging.exception("Could not preload the embedding model.")
+
+    threading.Thread(target=load, daemon=True, name="embedding-model-warmup").start()
 
 
 @app.exception_handler(SarvamError)
@@ -28,4 +42,4 @@ for module in (auth, documents, chat, voice, translate, quizzes, flashcards, not
 
 @app.get("/health")
 def health():
-    return {"ok": True, "fake_sarvam": settings.sarvam_fake}
+    return {"ok": True, "sarvam_configured": bool(settings.sarvam_api_key)}

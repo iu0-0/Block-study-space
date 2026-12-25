@@ -10,7 +10,6 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(BACKEND_DIR.parent / ".env", BACKEND_DIR / ".env"), extra="ignore")
 
     sarvam_api_key: str = ""
-    sarvam_fake: bool = True  # True = canned replies, no credits spent
     database_url: str = f"sqlite:///{BACKEND_DIR / 'study.db'}"
     jwt_secret: str = "change-me-to-a-long-random-string"
     cookie_secure: bool = False  # set True when served over HTTPS

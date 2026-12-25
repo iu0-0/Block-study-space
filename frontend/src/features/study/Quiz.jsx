@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { isDemo, makeQuiz } from '../../lib/api.js'
+import { makeQuiz } from '../../lib/api.js'
 
 export default function Quiz({ doc }) {
   const [questions, setQuestions] = useState([])
@@ -28,8 +28,8 @@ export default function Quiz({ doc }) {
     return (
       <div className="center">
         {questions.length > 0 && <p className="clock small">{score} / {questions.length}</p>}
-        <p className="muted">{isDemo ? 'Sample questions for now.' : doc ? `Questions from ${doc.name}` : 'Upload a PDF in chat first.'}</p>
-        <button className="btn" onClick={start} disabled={busy || (!isDemo && !doc)}>
+        <p className="muted">{doc ? `Questions from ${doc.name}` : 'Upload a PDF in chat first.'}</p>
+        <button className="btn" onClick={start} disabled={busy || !doc}>
           {busy ? 'Making quiz…' : questions.length ? 'New quiz' : 'Start quiz'}
         </button>
         {error && <p className="error">{error}</p>}

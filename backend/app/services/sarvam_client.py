@@ -41,8 +41,6 @@ def _call(fn, **kwargs):
 
 def chat(db, user_id, messages, *, tools=None, schema=None, max_tokens=1200):
     """Returns (text, tool_calls) where tool_calls is a list of (name, arguments dict)."""
-    if settings.sarvam_fake:
-        return _fake_chat(messages, schema)
     tokens_in = sum(len(m["content"]) for m in messages) / 3  # rough, errs high
     price = lambda i, o: (i * settings.rate_chat_in_per_million + o * settings.rate_chat_out_per_million) / 1e6
     usage.check(db, user_id, price(tokens_in, max_tokens))
@@ -65,8 +63,6 @@ def chat(db, user_id, messages, *, tools=None, schema=None, max_tokens=1200):
 
 
 def transcribe(db, user_id, audio: bytes, content_type: str, language: str) -> str:
-    if settings.sarvam_fake:
-        return "Sample transcript from the backend."
     cost = settings.rate_stt_per_minute / 2  # charge as a full 30 s clip
     usage.check(db, user_id, cost)
     mime = content_type.split(";")[0] or "audio/webm"
@@ -80,8 +76,6 @@ def speak(db, user_id, text: str, language: str) -> str:
     """Returns base64 WAV."""
     if language in NO_VOICE:
         raise SarvamError("Voice output is not available in this language.")
-    if settings.sarvam_fake:
-        return "UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="  # silent WAV
     voice = VOICES.get(language)
     rate = settings.rate_tts_per_1k_chars if voice else settings.rate_tts_v3_per_1k_chars
     cost = len(text) / 1000 * rate
@@ -93,8 +87,6 @@ def speak(db, user_id, text: str, language: str) -> str:
 
 
 def translate(db, user_id, text: str, language: str) -> str:
-    if settings.sarvam_fake:
-        return f"[{language}] {text}"
     cost = len(text) / 1000 * settings.rate_translate_per_1k_chars
     usage.check(db, user_id, cost)
     res = _call(client().text.translate, input=text, source_language_code="auto",
@@ -107,8 +99,6 @@ def translate(db, user_id, text: str, language: str) -> str:
 
 def read_scanned_pdf(db, user_id, pdf: bytes, pages: int, timeout: int = 300) -> list[str]:
     """OCR up to 10 pages with Sarvam Vision. Returns one string per page."""
-    if settings.sarvam_fake:
-        return ["Sample text read from a scanned page."] * pages
     cost = pages * settings.rate_parse_per_page
     usage.check(db, user_id, cost)
     doc_ai = client().doc_ai
@@ -126,12 +116,3 @@ def read_scanned_pdf(db, user_id, pdf: bytes, pages: int, timeout: int = 300) ->
     found = sorted(result.documents[0].pages or [], key=lambda p: p.page_num or 0)
     texts = ["\n".join(b.text or "" for b in sorted(p.blocks or [], key=lambda b: b.reading_order or 0)) for p in found]
     return (texts + [""] * pages)[:pages]
-
-
-def _fake_chat(messages, schema):
-    if schema and schema.__name__ == "QuizOutput":
-        return json.dumps({"questions": [{"question": "Sample question from the backend?", "options": ["One", "Two", "Three", "Four"], "answer": 0, "explanation": "Sample explanation."}]}), []
-    if schema:
-        return json.dumps({"cards": [{"front": "Sample front", "back": "Sample back"}]}), []
-    question = messages[-1]["content"].rsplit("Question:", 1)[-1].strip()
-    return f'Sample backend reply (SARVAM_FAKE is on). You asked: "{question}" [page 1]', []

@@ -11,7 +11,7 @@ React + JavaScript (Vite). Light and dark themes, original pixel art.
 ## What is real and what is sample
 Works now: theme switch, movable panels, to-do list, Pomodoro, notes (saved in the browser), flashcard and quiz flow, music loop.
 
-Sample until the backend exists: PDF upload, chat answers, voice transcription, quiz and flashcard content.
+The frontend calls the FastAPI backend for PDF upload, chat, voice, quiz and flashcard content.
 Read aloud uses the browser's own voice. No Sarvam credits are used.
 
 ## Folders

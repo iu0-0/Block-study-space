@@ -20,8 +20,6 @@ def spent(db: Session, user_id: int | None = None, since: datetime | None = None
 
 def check(db: Session, user_id: int, estimate: float) -> None:
     """Call BEFORE spending."""
-    if settings.sarvam_fake:
-        return
     today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
     if spent(db, user_id, today) + estimate > settings.daily_credit_limit:
         raise HTTPException(429, "Daily study limit reached. It resets tomorrow.")
@@ -31,7 +29,5 @@ def check(db: Session, user_id: int, estimate: float) -> None:
 
 def record(db: Session, user_id: int, service: str, credits: float) -> None:
     """Call AFTER a successful request."""
-    if settings.sarvam_fake:
-        return
     db.add(UsageLog(user_id=user_id, service=service, credits=round(credits, 4)))
     db.commit()

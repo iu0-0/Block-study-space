@@ -2,16 +2,26 @@
 import hashlib
 import re
 from functools import lru_cache
+from threading import Lock
 
 import numpy as np
 
 from ..config import settings
 
+_model_lock = Lock()
+
 
 @lru_cache
 def _model():
     from sentence_transformers import SentenceTransformer  # slow import, so done lazily
-    return SentenceTransformer(settings.embedding_model)
+    with _model_lock:
+        return SentenceTransformer(settings.embedding_model)
+
+
+def warm() -> None:
+    """Load the local embedding model before the first PDF upload."""
+    if settings.embedding_model != "hash":
+        _model()
 
 
 def embed(texts: list[str], *, query: bool = False) -> list[list[float]]:

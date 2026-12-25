@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import PixelIcon from '../../components/PixelIcon.jsx'
-import { askQuestion, isDemo, LANGUAGES, speak, uploadDocument } from '../../lib/api.js'
+import { askQuestion, LANGUAGES, speak, uploadDocument } from '../../lib/api.js'
 import { useRecorder } from '../../lib/useRecorder.js'
-import { runCommand } from './commands.js'
 
 const SUGGESTIONS = ['Explain this simply', 'Summarise the key points', 'Give an example', 'What might be asked in a viva?', 'Make a quiz']
 
@@ -27,9 +26,7 @@ export default function Chat({ doc, setDoc, language, setLanguage, actions }) {
     setInput('')
     setError('')
     push('user', q)
-    const done = runCommand(q, actions)
-    if (done) return push('bot', done)
-    if (!doc && !isDemo) return setError('Upload a PDF first.')
+    if (!doc) return setError('Upload a PDF first.')
     setBusy(true)
     try {
       const res = await askQuestion({ documentId: doc?.id, question: q, language })

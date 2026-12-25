@@ -10,7 +10,7 @@ import Flashcards from './features/study/Flashcards.jsx'
 import Quiz from './features/study/Quiz.jsx'
 import TodoList from './features/todo/TodoList.jsx'
 import SignIn from './features/auth/SignIn.jsx'
-import { isDemo, logout, me } from './lib/api.js'
+import { logout, me } from './lib/api.js'
 import { useStored } from './lib/storage.js'
 import { usePomodoro } from './state/usePomodoro.js'
 
@@ -31,11 +31,11 @@ export default function App() {
   const [stack, setStack] = useState([]) // open panels, last one on top
   const [menu, setMenu] = useState(false)
   const [page, setPage] = useState(null) // Profile | Settings | About
-  const [signedIn, setSignedIn] = useState(isDemo)
+  const [signedIn, setSignedIn] = useState(false)
   const timer = usePomodoro()
 
   useEffect(() => {
-    if (!isDemo) me().then(() => setSignedIn(true), () => {}) // already signed in?
+    me().then(() => setSignedIn(true), () => {})
   }, [])
   useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
   useEffect(() => { document.title = timer.running ? `${timer.time} · Block Study Space` : 'Block Study Space' }, [timer.running, timer.time])
@@ -52,9 +52,7 @@ export default function App() {
 
   async function signOut() {
     await logout().catch(() => {})
-    if (!isDemo) return window.location.reload() // clears the previous user's chat and PDF
-    setSignedIn(false)
-    setStack([])
+    window.location.reload()
   }
 
   const open = (id) => setStack((s) => [...s.filter((x) => x !== id), id])
@@ -169,7 +167,7 @@ export default function App() {
                 </select>
               </label>
             )}
-            {page === 'About' && <p>A study space to read PDFs, take notes and test yourself. {isDemo && 'This build uses sample replies; no AI is connected yet.'}</p>}
+            {page === 'About' && <p>A study space to read PDFs, take notes and test yourself with Sarvam AI.</p>}
             <button className="btn" onClick={() => setPage(null)}>Close</button>
           </div>
         </div>

@@ -23,9 +23,14 @@ const MENU = ['Profile', 'Settings', 'About', 'Logout']
 
 export default function App() {
   const [theme, setTheme] = useStored('theme', 'light')
-  const [todos, setTodos] = useStored('todos', START_TODOS)
+  const [todoLists, setTodoLists] = useStored('todoLists', [
+    { id: 'default', name: 'My To-Do List', todos: START_TODOS },
+  ])
+  const [activeTodoId, setActiveTodoId] = useStored('activeTodoId', 'default')
   const [notes, setNotes] = useStored('notes', '')
   const [name, setName] = useStored('name', 'Ichchha')
+  const [avatar, setAvatar] = useStored('avatar', '')
+  const [avatarError, setAvatarError] = useState('')
   const [language, setLanguage] = useStored('language', 'en-IN')
   const [doc, setDoc] = useState(null)
   const [stack, setStack] = useState([]) // open panels, last one on top
@@ -55,14 +60,66 @@ export default function App() {
     window.location.reload()
   }
 
-  const open = (id) => setStack((s) => [...s.filter((x) => x !== id), id])
+  function updateAvatar(event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    setAvatarError('')
+    if (!file.type.startsWith('image/')) {
+      setAvatarError('Please choose an image file.')
+      event.target.value = ''
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setAvatarError('Please choose an image smaller than 5 MB.')
+      event.target.value = ''
+      return
+    }
+
+    const reader = new FileReader()
+    reader.onload = () => {
+      const image = new Image()
+      image.onload = () => {
+        const size = 256
+        const canvas = document.createElement('canvas')
+        canvas.width = size
+        canvas.height = size
+        const context = canvas.getContext('2d')
+        const scale = Math.max(size / image.width, size / image.height)
+        const width = image.width * scale
+        const height = image.height * scale
+        context.drawImage(image, (size - width) / 2, (size - height) / 2, width, height)
+        setAvatar(canvas.toDataURL('image/jpeg', 0.85))
+      }
+      image.onerror = () => setAvatarError('This image could not be opened.')
+      image.src = reader.result
+    }
+    reader.onerror = () => setAvatarError('This image could not be read.')
+    reader.readAsDataURL(file)
+  }
+
+  const open = (id) => setStack((s) => {
+    if (id.startsWith('todo-')) {
+      const openTodoIds = s.filter((item) => item.startsWith('todo-') && item !== id)
+      const next = openTodoIds.length >= 3 ? s.filter((item) => item !== openTodoIds[0]) : s
+      return [...next.filter((item) => item !== id), id]
+    }
+    return [...s.filter((item) => item !== id), id]
+  })
   const close = (id) => setStack((s) => s.filter((x) => x !== id))
   const toggle = (id) => (stack.includes(id) ? close(id) : open(id))
   const panel = (id) => ({ open: stack.includes(id), z: 20 + stack.indexOf(id), onClose: () => close(id), onFocus: () => stack.at(-1) !== id && open(id) })
+  const openTodoList = (id) => { setActiveTodoId(id); open(`todo-${id}`) }
+  const closeTodoList = (id) => close(`todo-${id}`)
+  const activeTodo = todoLists.find((list) => list.id === activeTodoId) || todoLists[0]
 
   const actions = {
     open,
-    addTodo: (title) => setTodos((t) => [...t, { id: Date.now(), title, done: false }]),
+    addTodo: (title) => setTodoLists((all) => all.map((list) =>
+      list.id === activeTodo.id
+        ? { ...list, todos: [...list.todos, { id: Date.now(), title, done: false }] }
+        : list
+    )),
     addNote: (text) => setNotes((n) => (n ? n + '\n' : '') + text),
     startTimer: () => { timer.start(); open('timer') },
   }
@@ -88,7 +145,10 @@ export default function App() {
       <header className="topbar">
         <div className="brand"><PixelIcon name="logo" size={36} /><span>Block Study Space</span></div>
         <button className="user-btn" onClick={() => setMenu(!menu)} aria-expanded={menu}>
-          <PixelIcon name="user" size={32} /><span>{name}</span> ▾
+          {avatar
+            ? <img className="topbar-avatar" src={avatar} alt="" />
+            : <PixelIcon name="user" size={32} />}
+          <span>{name}</span> ▾
         </button>
         {menu && (
           <nav className="menu">
@@ -108,17 +168,7 @@ export default function App() {
       </div>
 
       <aside className="widgets">
-        <div className="todo-card">
-          <h2>To-Do List</h2>
-          {todos.slice(0, 3).map((t) => (
-            <label key={t.id} className={t.done ? 'done' : ''}>
-              <input type="checkbox" checked={t.done} onChange={() => setTodos((all) => all.map((x) => (x.id === t.id ? { ...x, done: !x.done } : x)))} />
-              {t.title}
-            </label>
-          ))}
-          <button className="link" onClick={() => open('todo')}>View all →</button>
-        </div>
-        {dockButton('todo', 'To-do list', 'todo')}
+        {dockButton('todo-manager', 'To-do lists', 'todo')}
         {dockButton('timer', 'Pomodoro timer', 'timer')}
         {timer.running && <button className="mini-clock" onClick={() => open('timer')}>{timer.time}</button>}
       </aside>
@@ -141,9 +191,38 @@ export default function App() {
       <Panel title="Notes" x={40} y={90} width={400} {...panel('notes')}>
         <Notes notes={notes} setNotes={setNotes} language={language} />
       </Panel>
-      <Panel title="To-Do List" x={window.innerWidth - 500} y={120} {...panel('todo')}>
-        <TodoList todos={todos} setTodos={setTodos} />
+      <Panel title="To-Do Lists" x={window.innerWidth - 500} y={120} width={390} {...panel('todo-manager')}>
+        <TodoList
+          lists={todoLists}
+          setLists={setTodoLists}
+          activeId={activeTodoId}
+          setActiveId={setActiveTodoId}
+          openList={openTodoList}
+          closeList={closeTodoList}
+          openIds={stack}
+        />
       </Panel>
+      {todoLists.map((list, index) => (
+        <Panel
+          key={list.id}
+          title={list.name}
+          x={Math.max(20, window.innerWidth - 390 - (index % 3) * 420)}
+          y={100 + (index % 3) * 40}
+          width={360}
+          {...panel(`todo-${list.id}`)}
+        >
+          <TodoList
+            lists={todoLists}
+            setLists={setTodoLists}
+            activeId={list.id}
+            setActiveId={setActiveTodoId}
+            openList={openTodoList}
+            closeList={closeTodoList}
+            openIds={stack}
+            compact
+          />
+        </Panel>
+      ))}
       <Panel title="Pomodoro" x={Math.max(24, window.innerWidth - 780)} y={300} width={300} {...panel('timer')}>
         <Pomodoro timer={timer} />
       </Panel>
@@ -158,7 +237,30 @@ export default function App() {
         <div className="overlay" onClick={() => setPage(null)}>
           <div className="modal" role="dialog" aria-label={page} onClick={(e) => e.stopPropagation()}>
             <h2>{page}</h2>
-            {page === 'Profile' && <label>Display name<input value={name} onChange={(e) => setName(e.target.value)} /></label>}
+            {page === 'Profile' && (
+              <>
+                <div className="profile-picture">
+                  <div className="profile-preview">
+                    {avatar
+                      ? <img src={avatar} alt={`${name}'s profile`} />
+                      : <PixelIcon name="user" size={96} />}
+                  </div>
+                  <div className="profile-picture-actions">
+                    <label className="btn file">
+                      Choose picture
+                      <input type="file" accept="image/*" onChange={updateAvatar} />
+                    </label>
+                    {avatar && (
+                      <button className="btn ghost" type="button" onClick={() => { setAvatar(''); setAvatarError('') }}>
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {avatarError && <p className="error" role="alert">{avatarError}</p>}
+                <label>Display name<input value={name} onChange={(e) => setName(e.target.value)} /></label>
+              </>
+            )}
             {page === 'Settings' && (
               <label>Theme
                 <select value={theme} onChange={(e) => setTheme(e.target.value)}>

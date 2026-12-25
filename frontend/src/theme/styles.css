@@ -88,6 +88,9 @@ textarea { width: 100%; resize: vertical; }
 .file input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
 .chip { padding: 5px 12px; border-radius: 20px; border: 1px solid var(--line); background: var(--surface); font-size: .85rem; white-space: nowrap; }
 .chip.on { background: var(--primary); color: var(--on-primary); }
+.custom-time { flex-wrap: wrap; }
+.custom-time label { display: grid; gap: 3px; font-size: .75rem; text-align: left; }
+.custom-time input { width: 58px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 6px; }
 .muted { color: var(--muted); font-size: .85rem; }
 .error { color: #c23b22; font-size: .85rem; }
 [data-theme='dark'] .error { color: #ffab9a; }

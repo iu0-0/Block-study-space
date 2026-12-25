@@ -18,7 +18,31 @@ const ICONS = {
   mic: ['....kkkk....', '...kppppk...', '...kppppk...', '...kppppk...', '.k.kppppk.k.', '.k..kkkk..k.', '..k......k..', '...kkkkkk...', '.....kk.....', '...kkkkkk...'],
 }
 
+const IMAGE_ICONS = {
+  todo: '/icons/banner.png',
+  timer: '/icons/clock.png',
+  notes: '/icons/book.png',
+  chat: '/icons/nether-star.gif',
+  quiz: '/icons/bulb.png',
+  cards: '/icons/paper.png',
+  disc: '/icons/disc.png',
+}
+
 export default function PixelIcon({ name, size = 32 }) {
+  const image = IMAGE_ICONS[name]
+  if (image) {
+    return (
+      <img
+        src={image}
+        width={size}
+        height={size}
+        alt=""
+        aria-hidden="true"
+        style={{ objectFit: 'contain', imageRendering: 'pixelated' }}
+      />
+    )
+  }
+
   const rows = ICONS[name]
   const width = 12
   return (

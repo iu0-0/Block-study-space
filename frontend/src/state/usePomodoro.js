@@ -7,6 +7,7 @@ export function usePomodoro() {
   const [mode, setMode] = useState('focus')
   const [left, setLeft] = useState(MODES.focus)
   const [endsAt, setEndsAt] = useState(null)
+  const [customSeconds, setCustomSeconds] = useState(25 * 60)
 
   useEffect(() => {
     if (!endsAt) return
@@ -14,7 +15,7 @@ export function usePomodoro() {
       const s = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000))
       setLeft(s)
       if (s === 0) {
-        const next = mode === 'focus' ? 'break' : 'focus'
+        const next = mode === 'break' ? 'focus' : 'break'
         setEndsAt(null)
         setMode(next)
         setLeft(MODES[next])
@@ -32,7 +33,17 @@ export function usePomodoro() {
     reset: (m = mode) => {
       setEndsAt(null)
       setMode(m)
-      setLeft(MODES[m])
+      setLeft(m === 'custom' ? customSeconds : MODES[m])
+    },
+    setCustom: ({ hours = 0, minutes = 0, seconds = 0 } = {}) => {
+      const safeHours = Math.min(24, Math.max(0, Math.floor(Number(hours) || 0)))
+      const safeMinutes = Math.min(59, Math.max(0, Math.floor(Number(minutes) || 0)))
+      const safeSeconds = Math.min(59, Math.max(0, Math.floor(Number(seconds) || 0)))
+      const totalSeconds = Math.max(1, safeHours * 3600 + safeMinutes * 60 + safeSeconds)
+      setEndsAt(null)
+      setCustomSeconds(totalSeconds)
+      setMode('custom')
+      setLeft(totalSeconds)
     },
   }
 }

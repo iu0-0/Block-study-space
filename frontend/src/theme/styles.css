@@ -57,9 +57,12 @@ input[type='checkbox'] { width: 17px; height: 17px; accent-color: #6f8f2f; flex:
 .dock { position: absolute; z-index: 4; bottom: 24px; display: flex; align-items: center; gap: 14px; }
 .dock.left { left: 24px; }
 .dock.right { right: 20px; }
-.dock-btn { display: grid; place-items: center; width: 66px; height: 66px; border-radius: 16px; background: var(--glass); border: 2px solid var(--glass-line); transition: transform .12s; }
-.dock-btn:hover { transform: translateY(-3px); }
+.dock-btn { display: grid; place-items: center; width: 66px; height: 66px; border-radius: 16px; background: var(--glass); border: 2px solid var(--glass-line); box-shadow: 0 8px 18px rgba(20, 8, 30, .28); transition: filter .12s, box-shadow .12s; animation: icon-float 3s ease-in-out infinite; }
+.dock-btn:nth-of-type(2n) { animation-delay: -.75s; }
+.dock-btn:nth-of-type(3n) { animation-delay: -1.5s; }
+.dock-btn:hover { filter: brightness(1.08); box-shadow: 0 12px 24px rgba(20, 8, 30, .38); }
 .dock-btn.on { background: var(--primary); }
+@keyframes icon-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
 .switch { display: flex; gap: 4px; padding: 5px; border-radius: 40px; background: var(--glass); border: 2px solid var(--glass-line); }
 .switch span { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; }
 .switch.light span:first-child { background: #ffe0a3; }

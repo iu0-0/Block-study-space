@@ -1,0 +1,31 @@
+import logging
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from .config import settings
+from .routers import auth, chat, documents, flashcards, notes, pomodoro, quizzes, todos, tracks, translate, voice
+from .services.sarvam_client import SarvamError
+
+logging.basicConfig(level=logging.INFO)
+if settings.jwt_secret.startswith("change-me"):
+    logging.warning("Set JWT_SECRET in .env before other people use this.")
+
+app = FastAPI(title="Block Study Space API")
+app.add_middleware(CORSMiddleware, allow_origins=[settings.frontend_origin], allow_credentials=True,
+                   allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type"])
+
+
+@app.exception_handler(SarvamError)
+def sarvam_failed(request: Request, error: SarvamError):
+    return JSONResponse({"detail": str(error)}, status_code=502)
+
+
+for module in (auth, documents, chat, voice, translate, quizzes, flashcards, notes, todos, pomodoro, tracks):
+    app.include_router(module.router)
+
+
+@app.get("/health")
+def health():
+    return {"ok": True, "fake_sarvam": settings.sarvam_fake}

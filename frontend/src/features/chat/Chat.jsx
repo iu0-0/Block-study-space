@@ -1,0 +1,113 @@
+import { useEffect, useRef, useState } from 'react'
+import PixelIcon from '../../components/PixelIcon.jsx'
+import { askQuestion, isDemo, LANGUAGES, speak, uploadDocument } from '../../lib/api.js'
+import { useRecorder } from '../../lib/useRecorder.js'
+import { runCommand } from './commands.js'
+
+const SUGGESTIONS = ['Explain this simply', 'Summarise the key points', 'Give an example', 'What might be asked in a viva?', 'Make a quiz']
+
+export default function Chat({ doc, setDoc, language, setLanguage, actions }) {
+  const [messages, setMessages] = useState([])
+  const [input, setInput] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const end = useRef(null)
+  const voice = useRecorder(language, setInput)
+  const canSpeak = LANGUAGES.find((l) => l.code === language)?.voice
+
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'nearest' }) // braces matter: an effect must not return this value
+  }, [messages, busy])
+
+  const push = (role, text, extra) => setMessages((m) => [...m, { id: crypto.randomUUID?.() ?? Math.random(), role, text, ...extra }])
+
+  async function send(question) {
+    const q = question.trim()
+    if (!q || busy) return
+    setInput('')
+    setError('')
+    push('user', q)
+    const done = runCommand(q, actions)
+    if (done) return push('bot', done)
+    if (!doc && !isDemo) return setError('Upload a PDF first.')
+    setBusy(true)
+    try {
+      const res = await askQuestion({ documentId: doc?.id, question: q, language })
+      push('bot', res.text, { pages: res.pages, language })
+      res.actions?.forEach(({ name, value }) => {
+        if (name === 'add_todo') actions.addTodo(value)
+        if (name === 'save_note') actions.addNote(value)
+        if (name === 'start_timer') actions.startTimer()
+        if (name === 'make_quiz') actions.open('quiz')
+        if (name === 'make_flashcards') actions.open('cards')
+      })
+    } catch (e) {
+      setError(e.message)
+    }
+    setBusy(false)
+  }
+
+  async function upload(e) {
+    const file = e.target.files[0]
+    e.target.value = ''
+    if (!file) return
+    if (!/\.pdf$/i.test(file.name)) return setError('Choose a PDF file.')
+    setError('')
+    setBusy(true)
+    try {
+      setDoc(await uploadDocument(file))
+    } catch (err) {
+      setError(err.message)
+    }
+    setBusy(false)
+  }
+
+  return (
+    <div className="chat">
+      <div className="row">
+        <label className="btn ghost file">
+          {doc ? 'Change PDF' : 'Upload PDF'}
+          <input type="file" accept="application/pdf" onChange={upload} />
+        </label>
+        <span className="muted ellipsis">{doc ? doc.name : 'No PDF yet'}</span>
+        <select className="push" value={language} onChange={(e) => setLanguage(e.target.value)} aria-label="Answer language">
+          {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+        </select>
+      </div>
+
+      <div className="messages" aria-live="polite">
+        {messages.length === 0 && <p className="muted">Ask about your PDF, or try “add task revise graphs” or “start timer”.</p>}
+        {messages.map((m) => (
+          <div key={m.id} className={`msg ${m.role}`}>
+            {m.text}
+            {m.role === 'bot' && m.language && (
+              <div className="msg-tools">
+                {m.pages?.length > 0 && <span>Page {m.pages.join(', ')}</span>}
+                <button onClick={() => speak(m.text, m.language).catch((e) => setError(e.message))}
+                  disabled={!LANGUAGES.find((l) => l.code === m.language)?.voice}>Read aloud</button>
+                <button onClick={() => actions.addNote(m.text)}>Add to notes</button>
+              </div>
+            )}
+          </div>
+        ))}
+        {busy && <p className="muted">Working…</p>}
+        <div ref={end} />
+      </div>
+
+      {!canSpeak && <p className="muted">Voice output is not available in this language.</p>}
+      {(error || voice.error) && <p className="error">{error || voice.error}</p>}
+
+      <div className="suggestions">
+        {SUGGESTIONS.map((s) => <button key={s} className="chip" onClick={() => send(s)}>{s}</button>)}
+      </div>
+      <form className="row" onSubmit={(e) => { e.preventDefault(); send(input) }}>
+        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask a question" aria-label="Question" />
+        <button type="button" className={`btn ghost square ${voice.status === 'recording' ? 'rec' : ''}`} onClick={voice.toggle}
+          disabled={voice.status === 'working'} aria-label={voice.status === 'recording' ? 'Stop recording' : 'Ask by voice'}>
+          <PixelIcon name="mic" size={18} />
+        </button>
+        <button className="btn" disabled={busy || !input.trim()}>Send</button>
+      </form>
+    </div>
+  )
+}

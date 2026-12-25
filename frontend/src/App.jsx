@@ -10,7 +10,7 @@ import Flashcards from './features/study/Flashcards.jsx'
 import Quiz from './features/study/Quiz.jsx'
 import TodoList from './features/todo/TodoList.jsx'
 import SignIn from './features/auth/SignIn.jsx'
-import { logout, me } from './lib/api.js'
+import { logout, me, updateProfile } from './lib/api.js'
 import { useStored } from './lib/storage.js'
 import { usePomodoro } from './state/usePomodoro.js'
 
@@ -40,7 +40,11 @@ export default function App() {
   const timer = usePomodoro()
 
   useEffect(() => {
-    me().then(() => setSignedIn(true), () => {})
+    me().then((user) => {
+      if (user.name) setName(user.name)
+      if (user.profile_picture) setAvatar(user.profile_picture)
+      setSignedIn(true)
+    }, () => {})
   }, [])
   useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
   useEffect(() => { document.title = timer.running ? `${timer.time} · Block Study Space` : 'Block Study Space' }, [timer.running, timer.time])
@@ -58,6 +62,19 @@ export default function App() {
   async function signOut() {
     await logout().catch(() => {})
     window.location.reload()
+  }
+
+  async function saveProfile() {
+    try {
+      await updateProfile(name, avatar)
+    } catch {
+      // Keep the locally stored profile available even if the server is unreachable.
+    }
+  }
+
+  function closePage() {
+    if (page === 'Profile') saveProfile()
+    setPage(null)
   }
 
   function updateAvatar(event) {
@@ -234,7 +251,7 @@ export default function App() {
       </Panel>
 
       {page && (
-        <div className="overlay" onClick={() => setPage(null)}>
+        <div className="overlay" onClick={closePage}>
           <div className="modal" role="dialog" aria-label={page} onClick={(e) => e.stopPropagation()}>
             <h2>{page}</h2>
             {page === 'Profile' && (
@@ -270,7 +287,7 @@ export default function App() {
               </label>
             )}
             {page === 'About' && <p>A study space to read PDFs, take notes and test yourself with Sarvam AI.</p>}
-            <button className="btn" onClick={() => setPage(null)}>Close</button>
+            <button className="btn" onClick={closePage}>Close</button>
           </div>
         </div>
       )}

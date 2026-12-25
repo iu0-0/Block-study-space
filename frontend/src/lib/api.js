@@ -16,6 +16,12 @@ export const me = () => request('/auth/me')
 export const login = (email, password) => postJson('/auth/login', { email, password })
 export const register = (email, password) => postJson('/auth/register', { email, password })
 export const logout = () => request('/auth/logout', { method: 'POST' })
+export const updateProfile = (name, profilePicture) =>
+  request('/auth/profile', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, profile_picture: profilePicture }),
+  })
 
 export const LANGUAGES = [
   { code: 'en-IN', name: 'English', voice: true },

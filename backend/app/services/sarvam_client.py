@@ -51,7 +51,7 @@ def chat(db, user_id, messages, *, tools=None, schema=None, max_tokens=1200):
         kwargs.update(tools=tools, tool_choice="auto")
     if schema:
         kwargs["response_format"] = {"type": "json_schema", "json_schema": {"name": schema.__name__, "schema": schema.model_json_schema()}}
-    res = _call(client().chat.completions, **kwargs)
+    res = _call(client().chat.completions_v2, **kwargs)
     used = res.usage
     usage.record(db, user_id, "chat", price(used.prompt_tokens, used.completion_tokens) if used else price(tokens_in, max_tokens))
     message = res.choices[0].message

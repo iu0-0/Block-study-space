@@ -1,5 +1,8 @@
 // The only file that talks to the backend.
-const BASE = (import.meta.env.VITE_API_URL || `http://${window.location.hostname === 'localhost' ? 'localhost' : '127.0.0.1'}:8000`).replace(/\/$/, '')
+const localHost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+const BASE = (localHost
+  ? (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000')
+  : '/api').replace(/\/$/, '')
 
 async function request(path, options) {
   let res

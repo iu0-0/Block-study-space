@@ -7,6 +7,7 @@ Block Study Space is a pixel-themed study workspace for reading PDF notes and tu
 - User registration and login with cookie-based JWT authentication
 - PDF upload, text extraction, scanned-page OCR, and lightweight passage retrieval
 - Document-grounded study chat with page references
+- Structured AI answers with key points and concise summaries
 - Generated quizzes and flashcards
 - Speech-to-text and text-to-speech for supported languages
 - Browser speech recording and translation API support
@@ -15,6 +16,17 @@ Block Study Space is a pixel-themed study workspace for reading PDF notes and tu
 - Adjustable study productivity tools and profile settings
 - Per-user daily and application-wide Sarvam credit limits
 - Optional local music tracks managed by an administrator
+
+## Screenshots
+
+| App view | What it shows |
+| --- | --- |
+| ![Study dashboard](./docs/screenshots/01-home.png) | The pixel-themed dashboard with music controls, theme switch, profile menu, and study tools. |
+| ![Study Buddy chat](./docs/screenshots/02-study-buddy.png) | PDF upload and language-aware Study Buddy chat with suggested prompts. |
+| ![Pomodoro timer](./docs/screenshots/03-pomodoro.png) | Focus, break, and custom Pomodoro timer controls. |
+| ![To-do lists](./docs/screenshots/04-todo-lists.png) | Multiple study to-do lists with task completion controls. |
+| ![Quiz panel](./docs/screenshots/05-quiz.png) | A PDF-based quiz panel that asks the app to generate questions. |
+| ![Notes panel](./docs/screenshots/06-notes.png) | Notes, voice recording, and automatic browser saving. |
 
 ## Technology
 
@@ -34,8 +46,7 @@ Block Study Space is a pixel-themed study workspace for reading PDF notes and tu
 - Alembic
 - SQLite or PostgreSQL
 - PyMuPDF
-- NumPy
-- Sentence Transformers
+- Plain-Python BM25-style passage ranking
 - Sarvam AI SDK
 
 ## Project structure
@@ -171,12 +182,49 @@ Copy `.env.example` to `.env` and keep secrets in the root `.env`. Docker reads 
 ### Docker file guide
 
 - `docker-compose.yml` starts the PostgreSQL, backend, and frontend containers and connects them to persistent volumes.
-- `backend/Dockerfile` creates the Python API image and installs the CPU-only PyTorch build.
+- `backend/Dockerfile` creates the lightweight Python API image.
 - `backend/.dockerignore` prevents local database, secret, cache, and upload files from being sent to Docker.
 - `frontend/Dockerfile` builds the React app in Node, then copies the built files into nginx.
 - `frontend/nginx.conf` serves the React app and forwards `/api/*` requests to the backend.
 - `frontend/.dockerignore` prevents local frontend environment files, dependencies, and build output from being sent to Docker.
 - `.dockerignore` excludes local secrets and generated files from the Docker build context.
+
+## Public deployment
+
+The recommended deployment keeps the frontend and backend separate:
+
+- Deploy the `frontend/` folder to Vercel.
+- Deploy the `backend/` Docker service to Render.
+- Use Neon or another hosted PostgreSQL database for `DATABASE_URL`.
+
+Configure the Vercel frontend project with:
+
+```text
+Root Directory: frontend
+Framework: Vite
+Build Command: npm run build
+Output Directory: dist
+Environment variable: VITE_API_URL=/api
+```
+
+Vercel proxies `/api/*` to the Render backend. The public proxy rewrite is:
+
+```text
+/api/:path* -> https://block-study-space.onrender.com/:path*
+```
+
+Configure these variables on Render:
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Hosted PostgreSQL connection string |
+| `JWT_SECRET` | Secret used to sign login cookies |
+| `SARVAM_API_KEY` | Live Sarvam API credential |
+| `FRONTEND_ORIGIN` | Public Vercel frontend URL |
+| `DAILY_CREDIT_LIMIT` | Daily estimated usage limit |
+| `TOTAL_CREDIT_LIMIT` | Application-wide estimated usage limit |
+
+Render should use the Dockerfile in `backend/`, expose port `8000`, and run migrations automatically before Uvicorn starts.
 
 ## Using the application
 

@@ -44,8 +44,14 @@ def sarvam_failed(request: Request, error: SarvamError):
 
 for module in (auth, documents, chat, voice, translate, quizzes, flashcards, notes, todos, pomodoro, tracks):
     app.include_router(module.router)
+    app.include_router(module.router, prefix="/api")
 
 
 @app.get("/health")
 def health():
+    return {"ok": True, "sarvam_configured": bool(settings.sarvam_api_key)}
+
+
+@app.get("/api/health")
+def api_health():
     return {"ok": True, "sarvam_configured": bool(settings.sarvam_api_key)}

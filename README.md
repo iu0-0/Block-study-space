@@ -156,13 +156,27 @@ Open `http://localhost:5173`. Use `localhost`, rather than `127.0.0.1`, when dev
 
 ## Docker setup
 
-Docker Compose starts PostgreSQL and the backend:
+Docker Compose starts PostgreSQL, the FastAPI backend, and the production React frontend:
 
 ```bash
 docker compose up --build
 ```
 
-The backend is published on `http://127.0.0.1:8000`. Start the frontend separately with `npm run dev`.
+Open `http://localhost:8081`. API requests go through `http://localhost:8081/api/`; for example, the health check is `http://localhost:8081/api/health`.
+
+Docker exposes only port `8081` on `127.0.0.1` because port `8080` is occupied by an existing Windows service. PostgreSQL, backend uploads, and downloaded embedding models are stored in Docker volumes and remain after container restarts. The backend runs database migrations before starting.
+
+Copy `.env.example` to `.env` and keep secrets in the root `.env`. Docker reads this file but does not copy it into an image.
+
+### Docker file guide
+
+- `docker-compose.yml` starts the PostgreSQL, backend, and frontend containers and connects them to persistent volumes.
+- `backend/Dockerfile` creates the Python API image and installs the CPU-only PyTorch build.
+- `backend/.dockerignore` prevents local database, secret, cache, and upload files from being sent to Docker.
+- `frontend/Dockerfile` builds the React app in Node, then copies the built files into nginx.
+- `frontend/nginx.conf` serves the React app and forwards `/api/*` requests to the backend.
+- `frontend/.dockerignore` prevents local frontend environment files, dependencies, and build output from being sent to Docker.
+- `.dockerignore` excludes local secrets and generated files from the Docker build context.
 
 ## Using the application
 

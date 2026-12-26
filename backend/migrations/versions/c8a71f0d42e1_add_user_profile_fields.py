@@ -18,7 +18,11 @@ def upgrade():
         batch_op.add_column(sa.Column("name", sa.String(length=100), nullable=True))
         batch_op.add_column(sa.Column("profile_picture", sa.Text(), nullable=True))
 
-    op.execute("UPDATE users SET name = substr(email, 1, instr(email, '@') - 1) WHERE name IS NULL")
+    bind = op.get_bind()
+    if bind.dialect.name == "postgresql":
+        op.execute("UPDATE users SET name = split_part(email, '@', 1) WHERE name IS NULL")
+    else:
+        op.execute("UPDATE users SET name = substr(email, 1, instr(email, '@') - 1) WHERE name IS NULL")
 
 
 def downgrade():

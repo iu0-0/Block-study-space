@@ -3,16 +3,25 @@ const BASE = (import.meta.env.VITE_API_URL || `http://${window.location.hostname
 
 async function request(path, options) {
   let res
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 30000)
+
     try {
-      res = await fetch(BASE + path, { credentials: 'include', ...options })
-      if (res.ok || ![502, 503, 504].includes(res.status) || attempt === 1) break
+      res = await fetch(BASE + path, {
+        credentials: 'include',
+        ...options,
+        signal: controller.signal,
+      })
+      if (res.ok || ![502, 503, 504].includes(res.status) || attempt === 2) break
     } catch {
       res = null
+    } finally {
+      clearTimeout(timeout)
     }
 
-    if (attempt === 0) {
-      await new Promise((resolve) => setTimeout(resolve, 1500))
+    if (attempt < 2) {
+      await new Promise((resolve) => setTimeout(resolve, 3000))
     }
   }
 

@@ -12,7 +12,6 @@ class UserOut(BaseModel):
     email: str
     name: str | None = None
     profile_picture: str | None = None
-    auth_provider: str
     role: str
 
 

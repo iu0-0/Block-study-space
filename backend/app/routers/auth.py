@@ -25,7 +25,6 @@ def register(body: Credentials, response: Response, db: Session = Depends(get_db
         email=body.email.lower(),
         name=display_name,
         password_hash=hash_password(body.password),
-        auth_provider="password",
     )
     db.add(user)
     try:

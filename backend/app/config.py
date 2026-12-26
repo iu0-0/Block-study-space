@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     sarvam_api_key: str = ""
     database_url: str = f"sqlite:///{BACKEND_DIR / 'study.db'}"
     jwt_secret: str = "change-me-to-a-long-random-string"
-    cookie_secure: bool = False  # set True when served over HTTPS
+    cookie_secure: bool = False  # production PostgreSQL deployments also use Secure cross-site cookies
     frontend_origin: str = "http://localhost:5173"
     upload_dir: Path = BACKEND_DIR / "uploads"
     embedding_model: str = "intfloat/multilingual-e5-small"  # "hash" = tiny stand-in for tests

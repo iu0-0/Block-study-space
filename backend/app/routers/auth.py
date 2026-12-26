@@ -12,9 +12,15 @@ from ..schemas.auth import Credentials, ProfileUpdate, UserOut
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+def cookie_options():
+    production = settings.database_url.startswith(("postgresql://", "postgresql+"))
+    secure = settings.cookie_secure or production
+    return {"secure": secure, "samesite": "none" if secure else "lax"}
+
+
 def sign_in(response: Response, user: User) -> User:
-    response.set_cookie("session", make_token(user.id), httponly=True, samesite="lax",
-                        secure=settings.cookie_secure, max_age=7 * 86400)
+    response.set_cookie("session", make_token(user.id), httponly=True,
+                        max_age=7 * 86400, **cookie_options())
     return user
 
 
@@ -44,7 +50,7 @@ def login(body: Credentials, response: Response, db: Session = Depends(get_db)):
 
 @router.post("/logout", status_code=204)
 def logout(response: Response):
-    response.delete_cookie("session")
+    response.delete_cookie("session", **cookie_options())
 
 
 @router.put("/profile", response_model=UserOut)

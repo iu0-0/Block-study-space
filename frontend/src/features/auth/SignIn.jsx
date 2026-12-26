@@ -6,25 +6,60 @@ export default function SignIn({ name, setName, onDone }) {
   const [password, setPassword] = useState('')
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
   async function submit(e) {
     e.preventDefault()
     setError('')
+    setSubmitting(true)
     try {
       await (creating ? register : login)(email, password)
       onDone()
     } catch (err) {
       setError(err.message)
+    } finally {
+      setSubmitting(false)
     }
   }
 
   return (
     <form className="signin" onSubmit={submit}>
-      <h1>Study Space</h1>
-      <input type="text" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} required aria-label="Email" placeholder="Email" />
-      <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} aria-label="Password" placeholder="Password (8+ characters)" />
-      <button className="btn">{creating ? 'Create account' : 'Enter'}</button>
-      <button type="button" className="btn ghost" onClick={() => setCreating(!creating)}>
+      <div className="signin-heading">
+        <span className="signin-kicker">{creating ? 'Join the workspace' : 'Welcome back'}</span>
+        <h1>Study Space</h1>
+      </div>
+      <div className="signin-fields">
+        <label className="signin-field">
+          <span>Email address</span>
+          <input
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            aria-label="Email address"
+            placeholder="you@example.com"
+          />
+        </label>
+        <label className="signin-field">
+          <span>Password</span>
+          <input
+            type="password"
+            autoComplete={creating ? 'new-password' : 'current-password'}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            minLength={8}
+            aria-label="Password"
+            placeholder="At least 8 characters"
+          />
+        </label>
+      </div>
+      <button className="btn signin-submit" disabled={submitting}>
+        {submitting ? 'Please wait...' : creating ? 'Create account' : 'Enter'}
+      </button>
+      <button type="button" className="btn ghost" disabled={submitting} onClick={() => { setCreating(!creating); setError('') }}>
         {creating ? 'I have an account' : 'New here? Create account'}
       </button>
       {error && <p className="error">{error}</p>}

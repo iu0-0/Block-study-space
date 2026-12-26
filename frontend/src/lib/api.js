@@ -1,8 +1,13 @@
 // The only file that talks to the backend.
-const BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+const BASE = (import.meta.env.VITE_API_URL || `http://${window.location.hostname === 'localhost' ? 'localhost' : '127.0.0.1'}:8000`).replace(/\/$/, '')
 
 async function request(path, options) {
-  const res = await fetch(BASE + path, { credentials: 'include', ...options })
+  let res
+  try {
+    res = await fetch(BASE + path, { credentials: 'include', ...options })
+  } catch {
+    throw new Error(`Cannot reach the server at ${BASE}. Start the backend on port 8000 and try again.`)
+  }
   if (!res.ok) {
     const body = await res.json().catch(() => null)
     throw new Error(typeof body?.detail === 'string' ? body.detail : `Request failed (${res.status})`)

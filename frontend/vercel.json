@@ -5,8 +5,8 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/api/(.*)",
-      "destination": "https://block-study-space.onrender.com/$1"
+      "source": "/api/:path*",
+      "destination": "https://block-study-space.onrender.com/:path*"
     },
     {
       "source": "/(.*)",

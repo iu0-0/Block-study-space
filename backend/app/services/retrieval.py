@@ -1,27 +1,63 @@
+import math
 import re
-
-import numpy as np
+from collections import Counter
 
 from ..models import Chunk, Document
-from . import embeddings
-
-WHOLE_DOCUMENT = re.compile(r"summar|key points|overview|main (ideas|topics)|viva", re.I)
 
 
 def spread(chunks: list[Chunk], limit: int) -> list[Chunk]:
     """Evenly spaced passages from the whole document."""
     if len(chunks) <= limit:
         return chunks
-    return [chunks[int(i)] for i in np.linspace(0, len(chunks) - 1, limit)]
+    if limit <= 1:
+        return chunks[:1]
+    indexes = {int(i * (len(chunks) - 1) / (limit - 1)) for i in range(limit)}
+    return [chunks[i] for i in sorted(indexes)]
+
+
+def _tokens(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def bm25(chunks: list[Chunk], question: str, limit: int = 12) -> list[Chunk]:
+    query = _tokens(question)
+    if not query:
+        return spread(chunks, limit)
+
+    document_terms = [_tokens(c.text) for c in chunks]
+    average_length = sum(map(len, document_terms)) / max(len(document_terms), 1)
+    document_frequency = Counter(term for terms in document_terms for term in set(terms))
+    query_terms = set(query)
+    scored = []
+
+    for index, terms in enumerate(document_terms):
+        frequencies = Counter(terms)
+        length = len(terms)
+        score = 0.0
+        for term in query_terms:
+            frequency = frequencies[term]
+            if not frequency:
+                continue
+            idf = math.log(1 + (len(chunks) - document_frequency[term] + 0.5) /
+                           (document_frequency[term] + 0.5))
+            denominator = frequency + 1.2 * (1 - 0.75 + 0.75 * length / max(average_length, 1))
+            score += idf * (frequency * 2.2) / denominator
+        if score > 0:
+            scored.append((score, index))
+
+    if not scored:
+        return spread(chunks, limit)
+
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    indexes = {index for _score, index in scored[:limit]}
+    return [chunks[index] for index in sorted(indexes)]
 
 
 def find(doc: Document, question: str, limit: int = 6) -> list[Chunk]:
-    if WHOLE_DOCUMENT.search(question):
-        return spread(doc.chunks, 10)
-    q = np.array(embeddings.embed([question], query=True)[0])
-    scores = np.array([c.embedding for c in doc.chunks]) @ q
-    best = np.argsort(scores)[::-1][:limit]
-    return [doc.chunks[i] for i in sorted(best)]
+    total_characters = sum(len(chunk.text) for chunk in doc.chunks)
+    if total_characters < 24000:
+        return doc.chunks
+    return bm25(doc.chunks, question, limit)
 
 
 def as_context(chunks: list[Chunk]) -> str:

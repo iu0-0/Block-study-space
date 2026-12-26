@@ -6,7 +6,7 @@ import pymupdf as fitz
 from ..config import settings
 from ..database import SessionLocal
 from ..models import Chunk, Document
-from . import embeddings, sarvam_client
+from . import sarvam_client
 
 log = logging.getLogger(__name__)
 
@@ -57,8 +57,7 @@ def process(document_id: int) -> None:
             passages = [(number, part) for number, text in enumerate(pages, 1) for part in split(text)]
             if not passages:
                 raise ValueError("No readable text was found in this PDF.")
-            vectors = embeddings.embed([text for _, text in passages])
-            doc.chunks = [Chunk(page=n, text=t, embedding=v) for (n, t), v in zip(passages, vectors)]
+            doc.chunks = [Chunk(page=n, text=t) for n, t in passages]
             doc.page_count, doc.status = len(pages), "ready"
         except Exception as error:
             log.exception("Processing document %s failed", document_id)

@@ -17,10 +17,8 @@ services:
     environment:
       DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-study}:${POSTGRES_PASSWORD:-study}@db:5432/${POSTGRES_DB:-study}"
       UPLOAD_DIR: /app/uploads
-      HF_HOME: /root/.cache/huggingface
     volumes:
       - uploads:/app/uploads
-      - embedding_models:/root/.cache/huggingface
     depends_on:
       db:
         condition: service_healthy
@@ -38,4 +36,3 @@ services:
 volumes:
   dbdata: {}
   uploads: {}
-  embedding_models: {}

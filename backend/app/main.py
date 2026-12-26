@@ -1,5 +1,4 @@
 import logging
-import threading
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,7 +7,6 @@ from fastapi.responses import JSONResponse
 from .config import settings
 from .routers import auth, chat, documents, flashcards, notes, pomodoro, quizzes, todos, tracks, translate, voice
 from .services.sarvam_client import SarvamError
-from .services import embeddings
 
 logging.basicConfig(level=logging.INFO)
 if settings.jwt_secret.startswith("change-me"):
@@ -23,18 +21,6 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type"],
 )
-
-
-@app.on_event("startup")
-def warm_embedding_model():
-    def load():
-        try:
-            embeddings.warm()
-            logging.info("Embedding model ready.")
-        except Exception:
-            logging.exception("Could not preload the embedding model.")
-
-    threading.Thread(target=load, daemon=True, name="embedding-model-warmup").start()
 
 
 @app.exception_handler(SarvamError)

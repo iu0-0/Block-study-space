@@ -15,7 +15,6 @@ class Settings(BaseSettings):
     cookie_secure: bool = False  # production PostgreSQL deployments also use Secure cross-site cookies
     frontend_origin: str = "http://localhost:5173"
     upload_dir: Path = BACKEND_DIR / "uploads"
-    embedding_model: str = "intfloat/multilingual-e5-small"  # "hash" = tiny stand-in for tests
     max_upload_mb: int = 20
     max_pages: int = 100
 

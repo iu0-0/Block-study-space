@@ -94,7 +94,6 @@ def upgrade():
     sa.Column('document_id', sa.Integer(), nullable=False),
     sa.Column('page', sa.Integer(), nullable=False),
     sa.Column('text', sa.Text(), nullable=False),
-    sa.Column('embedding', sa.JSON(), nullable=False),
     sa.ForeignKeyConstraint(['document_id'], ['documents.id'], ),
     sa.PrimaryKeyConstraint('id')
     )

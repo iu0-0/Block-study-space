@@ -1,11 +1,11 @@
 # Block Study Space
 
-Block Study Space is a pixel-themed study workspace for reading PDF notes and turning them into interactive learning material. It combines a React/Vite frontend with a FastAPI backend, PostgreSQL or SQLite storage, local document embeddings, and Sarvam AI for multilingual chat and voice features.
+Block Study Space is a pixel-themed study workspace for reading PDF notes and turning them into interactive learning material. It combines a React/Vite frontend with a FastAPI backend, PostgreSQL or SQLite storage, lightweight keyword passage retrieval, and Sarvam AI for multilingual chat and voice features.
 
 ## Features
 
 - User registration and login with cookie-based JWT authentication
-- PDF upload, text extraction, scanned-page OCR, chunking, and embeddings
+- PDF upload, text extraction, scanned-page OCR, and lightweight passage retrieval
 - Document-grounded study chat with page references
 - Generated quizzes and flashcards
 - Speech-to-text and text-to-speech for supported languages
@@ -164,7 +164,7 @@ docker compose up --build
 
 Open `http://localhost:8081`. API requests go through `http://localhost:8081/api/`; for example, the health check is `http://localhost:8081/api/health`.
 
-Docker exposes only port `8081` on `127.0.0.1` because port `8080` is occupied by an existing Windows service. PostgreSQL, backend uploads, and downloaded embedding models are stored in Docker volumes and remain after container restarts. The backend runs database migrations before starting.
+Docker exposes only port `8081` on `127.0.0.1` because port `8080` is occupied by an existing Windows service. PostgreSQL and backend uploads are stored in Docker volumes and remain after container restarts. The backend runs database migrations before starting.
 
 Copy `.env.example` to `.env` and keep secrets in the root `.env`. Docker reads this file but does not copy it into an image.
 
@@ -187,7 +187,7 @@ Copy `.env.example` to `.env` and keep secrets in the root `.env`. Docker reads 
 5. Add study actions to notes and to-do lists.
 6. Use the Pomodoro timer and moveable panels to organize the workspace.
 
-The first PDF upload may take longer while the local embedding model is downloaded and loaded. The `intfloat/multilingual-e5-small` model is downloaded by Sentence Transformers when not already cached.
+PDF text is retrieved with lightweight keyword ranking, so uploads do not download or load a local embedding model.
 
 ## API overview
 
@@ -209,7 +209,7 @@ The complete request and response specification is available in the FastAPI Swag
 
 ## Tests
 
-Backend tests use a temporary SQLite database and the lightweight `hash` embedding implementation, so they do not download the embedding model or spend Sarvam credits.
+Backend tests use a temporary SQLite database and do not download an embedding model or spend Sarvam credits.
 
 ```bash
 cd backend

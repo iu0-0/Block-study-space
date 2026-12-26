@@ -3,7 +3,7 @@ import os
 import tempfile
 
 tmp = tempfile.mkdtemp()
-os.environ.update(EMBEDDING_MODEL="hash", DATABASE_URL=f"sqlite:///{tmp}/test.db",
+os.environ.update(DATABASE_URL=f"sqlite:///{tmp}/test.db",
                   UPLOAD_DIR=f"{tmp}/uploads", JWT_SECRET="test-secret-that-is-long-enough-for-hs256")
 
 import pymupdf as fitz

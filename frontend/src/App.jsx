@@ -28,7 +28,7 @@ export default function App() {
   ])
   const [activeTodoId, setActiveTodoId] = useStored('activeTodoId', 'default')
   const [notes, setNotes] = useStored('notes', '')
-  const [name, setName] = useStored('name', 'Ichchha')
+  const [name, setName] = useStored('name', '')
   const [avatar, setAvatar] = useStored('avatar', '')
   const [avatarError, setAvatarError] = useState('')
   const [language, setLanguage] = useStored('language', 'en-IN')
@@ -39,12 +39,14 @@ export default function App() {
   const [signedIn, setSignedIn] = useState(false)
   const timer = usePomodoro()
 
+  function applyUser(user) {
+    setName(user?.name?.trim() || user?.email?.split('@')[0] || '')
+    setAvatar(user?.profile_picture || '')
+    setSignedIn(true)
+  }
+
   useEffect(() => {
-    me().then((user) => {
-      if (user.name) setName(user.name)
-      if (user.profile_picture) setAvatar(user.profile_picture)
-      setSignedIn(true)
-    }, () => {})
+    me().then(applyUser, () => {})
   }, [])
   useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
   useEffect(() => { document.title = timer.running ? `${timer.time} · Block Study Space` : 'Block Study Space' }, [timer.running, timer.time])
@@ -61,6 +63,12 @@ export default function App() {
 
   async function signOut() {
     await logout().catch(() => {})
+    try {
+      localStorage.removeItem('bss:name')
+      localStorage.removeItem('bss:avatar')
+    } catch {
+      /* storage unavailable */
+    }
     window.location.reload()
   }
 
@@ -157,7 +165,7 @@ export default function App() {
     return (
       <main className="app">
         <Scene theme={theme} />
-        <SignIn name={name} setName={setName} onDone={() => setSignedIn(true)} />
+        <SignIn onDone={applyUser} />
       </main>
     )
 
@@ -166,7 +174,7 @@ export default function App() {
       <Scene theme={theme} />
 
       <header className="topbar">
-        <div className="brand" title="Block Study Space"><PixelIcon name="logo" size={36} /><span>Block Study Space</span></div>
+        <div className="brand"><PixelIcon name="logo" size={36} /><span>Block Study Space</span></div>
         <button className="user-btn" onClick={() => setMenu(!menu)} aria-expanded={menu}>
           {avatar
             ? <img className="topbar-avatar" src={avatar} alt="" />

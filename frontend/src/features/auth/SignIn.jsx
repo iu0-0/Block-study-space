@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { login, register } from '../../lib/api.js'
 
-export default function SignIn({ name, setName, onDone }) {
+export default function SignIn({ onDone }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [creating, setCreating] = useState(false)
@@ -13,8 +13,8 @@ export default function SignIn({ name, setName, onDone }) {
     setError('')
     setSubmitting(true)
     try {
-      await (creating ? register : login)(email, password)
-      onDone()
+      const user = await (creating ? register : login)(email, password)
+      onDone(user)
     } catch (err) {
       setError(err.message)
     } finally {

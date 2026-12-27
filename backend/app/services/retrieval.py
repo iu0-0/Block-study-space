@@ -15,8 +15,16 @@ def spread(chunks: list[Chunk], limit: int) -> list[Chunk]:
     return [chunks[i] for i in sorted(indexes)]
 
 
+# Common words that would otherwise make unrelated passages look relevant
+STOPWORDS = set("""a about an and are as at be by can could define describe do does explain for from give how i in is it
+me of on or please tell that the this to was what when where which who why will with would you""".split())
+
+
 def _tokens(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9]+", text.lower())
+    words = re.findall(r"[a-z0-9]+", text.lower())
+    # drop common words, and treat "trees" and "tree" as the same word
+    return [w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w
+            for w in words if w not in STOPWORDS]
 
 
 def bm25(chunks: list[Chunk], question: str, limit: int = 12) -> list[Chunk]:

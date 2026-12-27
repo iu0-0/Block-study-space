@@ -23,7 +23,7 @@ export default function Panel({ title, open, onClose, onFocus, z, x, y, width = 
       style={{ left: `min(${pos.x}px, calc(100vw - ${width}px - 8px))`, top: pos.y, width, zIndex: z }}>
       <header className="panel-head" onPointerDown={down} onPointerMove={move} onPointerUp={() => (drag.current = null)}>
         <h2>{title}</h2>
-        <button className="icon-btn" onClick={onClose} aria-label={`Close ${title}`}>✕</button>
+        <button className="icon-btn" onClick={onClose} aria-label={`Close ${title}`} data-tooltip={`Close ${title}`} data-tooltip-pos="left">✕</button>
       </header>
       <div className="panel-body">{children}</div>
     </section>

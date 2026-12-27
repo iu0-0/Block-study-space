@@ -100,7 +100,8 @@ export default function Chat({ doc, setDoc, language, setLanguage, actions }) {
       <form className="row" onSubmit={(e) => { e.preventDefault(); send(input) }}>
         <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask a question" aria-label="Question" />
         <button type="button" className={`btn ghost square ${voice.status === 'recording' ? 'rec' : ''}`} onClick={voice.toggle}
-          disabled={voice.status === 'working'} aria-label={voice.status === 'recording' ? 'Stop recording' : 'Ask by voice'}>
+          disabled={voice.status === 'working'} aria-label={voice.status === 'recording' ? 'Stop recording' : 'Ask by voice'}
+          data-tooltip={voice.status === 'recording' ? 'Stop recording' : 'Ask by voice'} data-tooltip-pos="top-end">
           <PixelIcon name="mic" size={18} />
         </button>
         <button className="btn" disabled={busy || !input.trim()}>Send</button>

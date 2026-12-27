@@ -70,11 +70,13 @@ export default function TodoList({ lists, setLists, activeId, setActiveId, openL
                     className="todo-window-toggle"
                     onClick={() => isOpen ? closeList(list.id) : openList(list.id)}
                     aria-label={`${isOpen ? 'Close' : 'Open'} ${list.name} window`}
+                    data-tooltip={`${isOpen ? 'Close' : 'Open'} window`}
+                    data-tooltip-pos="left"
                   >
                     {isOpen ? '−' : '+'}
                   </button>
                   {lists.length > 1 && (
-                    <button type="button" className="todo-list-delete" onClick={() => deleteList(list.id)} aria-label={`Delete ${list.name}`}>
+                    <button type="button" className="todo-list-delete" onClick={() => deleteList(list.id)} aria-label={`Delete ${list.name}`} data-tooltip={`Delete ${list.name}`} data-tooltip-pos="left">
                       ✕
                     </button>
                   )}
@@ -101,7 +103,7 @@ export default function TodoList({ lists, setLists, activeId, setActiveId, openL
               />
               {task.title}
             </label>
-            <button className="icon-btn" aria-label={`Delete ${task.title}`} onClick={() => setTodos((items) => items.filter((item) => item.id !== task.id))}>✕</button>
+            <button className="icon-btn" aria-label={`Delete ${task.title}`} data-tooltip={`Delete ${task.title}`} data-tooltip-pos="left" onClick={() => setTodos((items) => items.filter((item) => item.id !== task.id))}>✕</button>
           </li>
         ))}
       </ul>

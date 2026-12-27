@@ -81,11 +81,11 @@ export default function Music() {
         {artist && <span>{artist}</span>}
       </div>
       <div className="spotify-controls" aria-label="Playlist controls">
-        <button type="button" onClick={previous} disabled={!ready} aria-label="Previous track">◀</button>
-        <button type="button" onClick={toggle} disabled={!ready} aria-label={playing ? 'Pause playlist' : 'Play playlist'}>
+        <button type="button" onClick={previous} disabled={!ready} aria-label="Previous track" data-tooltip="Previous track" data-tooltip-pos="bottom">◀</button>
+        <button type="button" onClick={toggle} disabled={!ready} aria-label={playing ? 'Pause playlist' : 'Play playlist'} data-tooltip={playing ? 'Pause' : 'Play'} data-tooltip-pos="bottom">
           {playing ? 'Ⅱ' : '▶'}
         </button>
-        <button type="button" onClick={next} disabled={!ready} aria-label="Next track">▶|</button>
+        <button type="button" onClick={next} disabled={!ready} aria-label="Next track" data-tooltip="Next track" data-tooltip-pos="bottom">▶|</button>
       </div>
       <div ref={host} className="spotify-player" aria-label="Spotify playlist player" />
     </div>

@@ -141,8 +141,14 @@ export default function App() {
     startTimer: () => { timer.start(); open('timer') },
   }
 
-  const dockButton = (id, label, icon) => (
-    <button className={`dock-btn ${stack.includes(id) ? 'on' : ''}`} onClick={() => toggle(id)} aria-label={label} title={label}>
+  const dockButton = (id, label, icon, tooltipPos) => (
+    <button
+      className={`dock-btn ${stack.includes(id) ? 'on' : ''}`}
+      onClick={() => toggle(id)}
+      aria-label={label}
+      data-tooltip={label}
+      data-tooltip-pos={tooltipPos}
+    >
       <PixelIcon name={icon} size={40} />
     </button>
   )
@@ -160,7 +166,7 @@ export default function App() {
       <Scene theme={theme} />
 
       <header className="topbar">
-        <div className="brand"><PixelIcon name="logo" size={36} /><span>Block Study Space</span></div>
+        <div className="brand" title="Block Study Space"><PixelIcon name="logo" size={36} /><span>Block Study Space</span></div>
         <button className="user-btn" onClick={() => setMenu(!menu)} aria-expanded={menu}>
           {avatar
             ? <img className="topbar-avatar" src={avatar} alt="" />
@@ -185,14 +191,15 @@ export default function App() {
       </div>
 
       <aside className="widgets">
-        {dockButton('todo-manager', 'To-do lists', 'todo')}
-        {dockButton('timer', 'Pomodoro timer', 'timer')}
-        {timer.running && <button className="mini-clock" onClick={() => open('timer')}>{timer.time}</button>}
+        {dockButton('todo-manager', 'To-do lists', 'todo', 'left')}
+        {dockButton('timer', 'Pomodoro timer', 'timer', 'left')}
+        {timer.running && <button className="mini-clock" onClick={() => open('timer')} data-tooltip="Open Pomodoro timer" data-tooltip-pos="left">{timer.time}</button>}
       </aside>
 
       <div className="dock left">
         <button className={`switch ${theme}`} onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
-          role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme">
+          role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme"
+          data-tooltip={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'} data-tooltip-pos="top-start">
           <span><PixelIcon name="sun" size={26} /></span>
           <span><PixelIcon name="moon" size={24} /></span>
         </button>
@@ -200,7 +207,7 @@ export default function App() {
         {dockButton('quiz', 'Quiz', 'quiz')}
         {dockButton('cards', 'Flashcards', 'cards')}
       </div>
-      <div className="dock right">{dockButton('chat', 'Study chatbot', 'chat')}</div>
+      <div className="dock right">{dockButton('chat', 'Study chatbot', 'chat', 'top-end')}</div>
 
       <Panel title="Study Buddy" x={window.innerWidth - 440} y={90} width={420} {...panel('chat')}>
         <Chat doc={doc} setDoc={setDoc} language={language} setLanguage={setLanguage} actions={actions} />

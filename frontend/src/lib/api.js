@@ -5,9 +5,15 @@ const BASE = (localHost
   : '/api').replace(/\/$/, '')
 
 async function request(path, options) {
+  const externalSignal = options?.signal
   let res
   for (let attempt = 0; attempt < 3; attempt++) {
+    if (externalSignal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError')
+    }
     const controller = new AbortController()
+    const onExternalAbort = () => controller.abort()
+    externalSignal?.addEventListener('abort', onExternalAbort, { once: true })
     const timeout = setTimeout(() => controller.abort(), 30000)
 
     try {
@@ -17,10 +23,12 @@ async function request(path, options) {
         signal: controller.signal,
       })
       if (res.ok || ![502, 503, 504].includes(res.status) || attempt === 2) break
-    } catch {
+    } catch (error) {
+      if (externalSignal?.aborted) throw error
       res = null
     } finally {
       clearTimeout(timeout)
+      externalSignal?.removeEventListener('abort', onExternalAbort)
     }
 
     if (attempt < 2) {
@@ -41,8 +49,8 @@ async function request(path, options) {
   }
   return res.status === 204 ? null : res.json()
 }
-const postJson = (path, body) =>
-  request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+const postJson = (path, body, signal) =>
+  request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal })
 
 export const me = () => request('/auth/me')
 export const login = (email, password) => postJson('/auth/login', { email, password })
@@ -109,9 +117,15 @@ export async function transcribe(blob, language) {
   return request('/voice/transcribe', { method: 'POST', body: form })
 }
 
+// Fetch speech audio as base64 WAV (supports AbortSignal cancellation).
+export async function fetchSpeech(text, language, signal) {
+  const { audio } = await postJson('/voice/speak', { text, language }, signal)
+  return audio
+}
+
 // Read text aloud. Demo mode uses the browser's own voice (free).
 export async function speak(text, language) {
-  const { audio } = await postJson('/voice/speak', { text, language })
+  const audio = await fetchSpeech(text, language)
   await new Audio('data:audio/wav;base64,' + audio).play()
 }
 

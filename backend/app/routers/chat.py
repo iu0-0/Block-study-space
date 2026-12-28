@@ -17,8 +17,66 @@ NAMES = {"en-IN": "English", "hi-IN": "Hindi", "bn-IN": "Bengali", "ta-IN": "Tam
          "gu-IN": "Gujarati", "kn-IN": "Kannada", "ml-IN": "Malayalam", "pa-IN": "Punjabi", "od-IN": "Odia",
          "as-IN": "Assamese", "ur-IN": "Urdu"}
 NOT_COVERED = "The PDF does not cover this."
+NOT_COVERED_TEXT = {
+    "en-IN": "The PDF does not cover this.",
+    "hi-IN": "पीडीएफ में इसकी जानकारी नहीं है।",
+    "bn-IN": "পিডিএফ-এ এই বিষয়টি নেই।",
+    "ta-IN": "PDF-இல் இதைப் பற்றிய தகவல் இல்லை.",
+    "te-IN": "PDFలో ఈ అంశం గురించి సమాచారం లేదు.",
+    "mr-IN": "पीडीएफमध्ये याची माहिती नाही.",
+    "gu-IN": "PDF માં આ વિષયની માહિતી નથી.",
+    "kn-IN": "PDF ನಲ್ಲಿ ಈ ವಿಷಯದ ಬಗ್ಗೆ ಮಾಹಿತಿ ಇಲ್ಲ.",
+    "ml-IN": "PDF-ൽ ഈ വിഷയത്തെക്കുറിച്ചുള്ള വിവരങ്ങൾ ഇല്ല.",
+    "pa-IN": "PDF ਵਿੱਚ ਇਸ ਬਾਰੇ ਜਾਣਕਾਰੀ ਨਹੀਂ ਹੈ।",
+    "od-IN": "PDFରେ ଏହି ବିଷୟର ସୂଚନା ନାହିଁ।",
+    "as-IN": "PDF-ত এই বিষয়টোৰ বিষয়ে তথ্য নাই।",
+    "ur-IN": "PDF میں اس موضوع کا احاطہ نہیں کیا گیا ہے۔",
+}
+OUTSIDE_PREFIXES = {
+    "en-IN": "Not from your PDF:",
+    "hi-IN": "आपकी PDF से नहीं:",
+    "bn-IN": "আপনার PDF থেকে নয়:",
+    "ta-IN": "உங்கள் PDF-இல் இருந்து அல்ல:",
+    "te-IN": "మీ PDF నుండి కాదు:",
+    "mr-IN": "तुमच्या PDF मधून नाही:",
+    "gu-IN": "તમારા PDF માંથી નથી:",
+    "kn-IN": "ನಿಮ್ಮ PDF ನಿಂದ ಅಲ್ಲ:",
+    "ml-IN": "നിങ്ങളുടെ PDF-ൽ നിന്നല്ല:",
+    "pa-IN": "ਤੁਹਾਡੀ PDF ਤੋਂ ਨਹੀਂ:",
+    "od-IN": "ଆପଣଙ୍କ PDFରୁ ନୁହେଁ:",
+    "as-IN": "আপোনাৰ PDF-ৰ পৰা নহয়:",
+    "ur-IN": "آپ کی PDF سے نہیں:",
+}
 UNVERIFIED = "Note: this answer has no page reference, so check it against your PDF."
 HISTORY_LIMIT = 6
+PAGE_REF_RE = re.compile(r"\s*\[page (\d+)\]")
+FOLLOWUP_RE = re.compile(r"\b(it|its|this|that|these|those|they|them|their|same|above|previous|another|more|again)\b", re.IGNORECASE)
+OUTSIDE_REQUEST_RE = re.compile(
+    r"\b("
+    r"beyond\s+(?:(?:the|my|this)\s+)?pdf|"
+    r"outside\s+(?:(?:the|my|this)\s+)?pdf|"
+    r"not\s+(?:(?:present|included|covered|found|available|mentioned|given)\s+)?(?:in|by)\s+(?:(?:the|my|this)\s+)?pdf|"
+    r"absent\s+from\s+(?:(?:the|my|this)\s+)?pdf|"
+    r"more\s+than\s+(?:what(?:'s| is)\s+)?(?:in\s+)?(?:(?:the|my|this)\s+)?pdf|"
+    r"general\s+knowledge|"
+    r"(?:your\s+)?own\s+knowledge|"
+    r"from\s+outside|"
+    r"extra\s+(?:info|information|details?|context)"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+def asked_outside_pdf(text: str) -> bool:
+    return bool(OUTSIDE_REQUEST_RE.search(text or ""))
+
+
+def _find_outside_split(text: str, prefix: str) -> int:
+    for marker in (prefix, OUTSIDE_PREFIXES["en-IN"]):
+        idx = text.lower().find(marker.lower())
+        if idx != -1:
+            return idx
+    return -1
 
 
 def search_words(db, user_id: int, question: str) -> str:
@@ -45,7 +103,7 @@ def history(document_id: int, user: User = Depends(current_user), db: Session = 
 @router.post("/{document_id}", response_model=Answer)
 def ask(document_id: int, body: Question, user: User = Depends(current_user), db: Session = Depends(get_db)):
     doc = ready_document(db, document_id, user)
-    history = list(reversed(
+    recent = list(reversed(
         db.scalars(
             select(Message)
             .where(Message.user_id == user.id, Message.document_id == doc.id)
@@ -53,25 +111,46 @@ def ask(document_id: int, body: Question, user: User = Depends(current_user), db
             .limit(HISTORY_LIMIT)
         ).all()
     ))
-    query = search_words(db, user.id, body.question)
-    if not retrieval.topic_tokens(query):
-        previous = next((m.text for m in reversed(history) if m.role == "user"), "")
+    raw_query = search_words(db, user.id, body.question)
+    query = raw_query
+    has_topics = bool(retrieval.topic_tokens(query))
+    is_short_followup = not has_topics or (len(query.split()) <= 8 and bool(FOLLOWUP_RE.search(query)))
+    if is_short_followup:
+        previous = next((m.text for m in reversed(recent) if m.role == "user"), "")
         if previous:
-            query = search_words(db, user.id, previous)
+            previous_query = search_words(db, user.id, previous)
+            query = previous_query if not has_topics else f"{previous_query} {query}"
     chunks = retrieval.find(doc, query)
-    messages = [{"role": "system", "content": PROMPT.format(language=NAMES[body.language])}]
-    for item in history:
+    outside_prefix = OUTSIDE_PREFIXES[body.language]
+    messages = [{"role": "system", "content": PROMPT.format(language=NAMES[body.language], outside_prefix=outside_prefix)}]
+    for item in recent:
         messages.append({"role": "assistant" if item.role == "bot" else "user", "content": item.text[:1500]})
     messages.append({"role": "user", "content": f"PDF passages:\n{retrieval.as_context(chunks)}\n\nQuestion: {body.question}"})
     text, calls = sarvam_client.chat(db, user.id, messages, tools=tools.TOOLS)
     actions, confirmation = tools.to_actions(calls)
     text = text.strip() or confirmation or "I could not produce an answer. Please ask again."
+
+    allow_outside = asked_outside_pdf(body.question) or asked_outside_pdf(raw_query)
+    split_idx = _find_outside_split(text, outside_prefix)
+    is_outside_reply = allow_outside and split_idx != -1
+
     # report only pages the answer cites AND that we really sent
     sent = {c.page for c in chunks}
-    pages = sorted({int(n) for n in re.findall(r"\[page (\d+)\]", text)} & sent)
-    # remove citations of pages we never sent, then flag answers left without any source
-    text = re.sub(r"\s*\[page (\d+)\]", lambda m: m[0] if int(m[1]) in sent else "", text)
-    if not pages and not calls and NOT_COVERED not in text:
+    if is_outside_reply:
+        pdf_part = text[:split_idx]
+        outside_part = PAGE_REF_RE.sub("", text[split_idx:])
+        pages = sorted({int(n) for n in re.findall(r"\[page (\d+)\]", pdf_part)} & sent)
+        pdf_part = PAGE_REF_RE.sub(lambda m: m[0] if int(m[1]) in sent else "", pdf_part)
+        text = (pdf_part + outside_part).strip()
+    else:
+        pages = sorted({int(n) for n in re.findall(r"\[page (\d+)\]", text)} & sent)
+        text = PAGE_REF_RE.sub(lambda m: m[0] if int(m[1]) in sent else "", text)
+
+    is_not_covered = NOT_COVERED in text
+    if is_not_covered:
+        text = text.replace(NOT_COVERED, NOT_COVERED_TEXT[body.language])
+
+    if not pages and not calls and not is_not_covered and not is_outside_reply:
         text = f"{text}\n\n{UNVERIFIED}"
     db.add_all([Message(user_id=user.id, document_id=doc.id, role="user", text=body.question),
                 Message(user_id=user.id, document_id=doc.id, role="bot", text=text, pages=pages)])

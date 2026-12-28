@@ -385,7 +385,7 @@ export default function App() {
       <div className="dock right">{dockButton('chat', 'Study chatbot', 'chat', 'top-end')}</div>
 
       <Panel title="Study Buddy" x={window.innerWidth - 440} y={90} width={420} {...panel('chat')}>
-        <Chat doc={doc} setDoc={setDoc} language={language} setLanguage={setLanguage} actions={actions} demo={isDemo} />
+        <Chat doc={doc} setDoc={setDoc} language={language} setLanguage={setLanguage} actions={actions} demo={isDemo} open={stack.includes('chat')} />
       </Panel>
       <Panel title="Notes" x={40} y={90} width={400} {...panel('notes')}>
         <Notes notes={notes} setNotes={setNotes} language={language} demo={isDemo} saveState={saveState} />

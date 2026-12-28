@@ -1,19 +1,51 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import PixelIcon from '../../components/PixelIcon.jsx'
-import { askQuestion, getChatHistory, LANGUAGES, speak, uploadDocument } from '../../lib/api.js'
+import { askQuestion, fetchSpeech, getChatHistory, LANGUAGES, uploadDocument } from '../../lib/api.js'
 import { demoAnswer } from '../../lib/demo.js'
 import { useRecorder } from '../../lib/useRecorder.js'
 
 const SUGGESTIONS = ['Explain this simply', 'Summarise the key points', 'Give an example', 'What might be asked in a viva?', 'Make a quiz']
 
-export default function Chat({ doc, setDoc, language, setLanguage, actions, demo = false }) {
+export default function Chat({ doc, setDoc, language, setLanguage, actions, demo = false, open = true }) {
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [speakingId, setSpeakingId] = useState(null)
   const end = useRef(null)
+  const audioRef = useRef(null)
+  const speechAbortRef = useRef(null)
+  const speechRunRef = useRef(0)
   const voice = useRecorder(language, setInput)
   const canSpeak = LANGUAGES.find((l) => l.code === language)?.voice
+
+  const stopSpeech = useCallback(() => {
+    speechRunRef.current += 1
+    if (speechAbortRef.current) {
+      speechAbortRef.current.abort()
+      speechAbortRef.current = null
+    }
+    if (audioRef.current) {
+      const audio = audioRef.current
+      audioRef.current = null
+      audio.onended = null
+      audio.onerror = null
+      audio.pause()
+      audio.currentTime = 0
+      audio.src = ''
+    }
+    setSpeakingId(null)
+  }, [])
+
+  useEffect(() => {
+    if (!open) stopSpeech()
+  }, [open, stopSpeech])
+
+  useEffect(() => {
+    stopSpeech()
+  }, [doc?.id, stopSpeech])
+
+  useEffect(() => () => stopSpeech(), [stopSpeech])
 
   useEffect(() => {
     if (demo || !doc?.id || doc.demo) {
@@ -84,9 +116,43 @@ export default function Chat({ doc, setDoc, language, setLanguage, actions, demo
     setBusy(false)
   }
 
-  function handleSpeak(text, lang) {
-    if (demo) return setError('Sign in to use voice playback.')
-    speak(text, lang).catch((e) => setError(e.message))
+  async function handleSpeak(message, lang) {
+    if (speakingId === message.id) {
+      stopSpeech()
+      return
+    }
+    if (demo) {
+      setError('Sign in to use voice playback.')
+      return
+    }
+    stopSpeech()
+    setError('')
+    const runId = speechRunRef.current
+    const controller = new AbortController()
+    speechAbortRef.current = controller
+    setSpeakingId(message.id)
+
+    try {
+      const audioData = await fetchSpeech(message.text, lang, controller.signal)
+      if (runId !== speechRunRef.current || controller.signal.aborted) return
+      speechAbortRef.current = null
+      const audio = new Audio('data:audio/wav;base64,' + audioData)
+      audioRef.current = audio
+      audio.onended = () => {
+        if (runId === speechRunRef.current) stopSpeech()
+      }
+      audio.onerror = () => {
+        if (runId === speechRunRef.current) {
+          stopSpeech()
+          setError('Could not play audio.')
+        }
+      }
+      await audio.play()
+    } catch (e) {
+      if (runId !== speechRunRef.current || controller.signal.aborted || e?.name === 'AbortError') return
+      stopSpeech()
+      setError(e.message)
+    }
   }
 
   function handleVoice() {
@@ -122,8 +188,12 @@ export default function Chat({ doc, setDoc, language, setLanguage, actions, demo
             {m.role === 'bot' && (
               <div className="msg-tools">
                 {m.pages?.length > 0 && <span>Page {m.pages.join(', ')}</span>}
-                <button onClick={() => handleSpeak(m.text, m.language || language)}
-                  disabled={!demo && !LANGUAGES.find((l) => l.code === (m.language || language))?.voice}>Read aloud</button>
+                <button
+                  onClick={() => handleSpeak(m, m.language || language)}
+                  disabled={speakingId !== m.id && !demo && !LANGUAGES.find((l) => l.code === (m.language || language))?.voice}
+                >
+                  {speakingId === m.id ? 'Stop' : 'Read aloud'}
+                </button>
                 <button onClick={() => actions.addNote(m.text)}>Add to notes</button>
               </div>
             )}

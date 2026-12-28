@@ -129,3 +129,51 @@ def test_viva_ws_mocked_session_bridges_and_logs_usage(alice, document, monkeypa
         assert logs[0].credits == round(settings.rate_voice_agent_per_minute, 4)
     finally:
         db.close()
+
+
+def test_viva_ticket_validates_config_and_authenticates_ws(alice, document, monkeypatch):
+    monkeypatch.setattr(settings, "sarvam_agent_org_id", "")
+    unconf = alice.post(f"/viva/{document}/ticket")
+    assert unconf.status_code == 503
+    assert "SARVAM_AGENT_ORG_ID" in unconf.json()["detail"]
+
+    import sys
+    from types import ModuleType
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    monkeypatch.setattr(settings, "sarvam_api_key", "test-key")
+    monkeypatch.setattr(settings, "sarvam_agent_org_id", "org")
+    monkeypatch.setattr(settings, "sarvam_agent_workspace_id", "ws")
+    monkeypatch.setattr(settings, "sarvam_agent_app_id", "app")
+    monkeypatch.setattr(settings, "daily_credit_limit", 100.0)
+    monkeypatch.setitem(sys.modules, "sarvam_conv_ai_sdk", ModuleType("sarvam_conv_ai_sdk"))
+
+    res = alice.post(f"/viva/{document}/ticket")
+    assert res.status_code == 200
+    ticket = res.json()["ticket"]
+
+    class FakeAgent:
+        def __init__(self, bridge):
+            self.bridge = bridge
+
+        async def start(self):
+            await self.bridge.start(lambda data: None)
+
+        async def wait_for_connect(self, timeout=15.0):
+            return True
+
+        async def stop(self):
+            pass
+
+    monkeypatch.setattr(
+        viva_router,
+        "_create_sarvam_agent",
+        lambda *, audio_interface, **kwargs: FakeAgent(audio_interface),
+    )
+
+    # Fresh client with NO cookies authenticates solely using the short-lived ticket
+    cookieless = TestClient(app)
+    with cookieless.websocket_connect(f"/viva/{document}/ws?language=en-IN&ticket={ticket}") as ws:
+        assert ws.receive_json()["type"] == "ready"
+        ws.send_text("stop")

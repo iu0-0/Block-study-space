@@ -10,9 +10,10 @@ import asyncio
 import math
 import re
 import time
+from datetime import datetime, timedelta, timezone
 
 import jwt
-from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session
 
 from ..config import settings
@@ -72,7 +73,25 @@ def build_safe_excerpt(doc: Document, max_chars: int = MAX_EXCERPT_CHARS) -> str
     return body[:max_chars]
 
 
-def _authenticate_ws(websocket: WebSocket, db: Session) -> User | None:
+def _make_ticket(user_id: int, document_id: int) -> str:
+    exp = datetime.now(timezone.utc) + timedelta(seconds=60)
+    return jwt.encode(
+        {"sub": str(user_id), "doc": int(document_id), "scope": "viva", "exp": exp},
+        settings.jwt_secret,
+        algorithm="HS256",
+    )
+
+
+def _authenticate_ws(websocket: WebSocket, db: Session, document_id: int) -> User | None:
+    ticket = websocket.query_params.get("ticket")
+    if ticket:
+        try:
+            payload = jwt.decode(ticket, settings.jwt_secret, algorithms=["HS256"])
+            if payload.get("scope") != "viva" or int(payload.get("doc", -1)) != int(document_id):
+                return None
+            return db.get(User, int(payload["sub"]))
+        except (jwt.PyJWTError, KeyError, ValueError):
+            return None
     token = websocket.cookies.get("session")
     if not token:
         return None
@@ -142,6 +161,30 @@ def status(user: User = Depends(current_user)):
     }
 
 
+@router.post("/{document_id}/ticket")
+def create_ticket(document_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if not is_configured():
+        raise HTTPException(
+            503,
+            "Viva practice is not configured on the server yet. Add SARVAM_AGENT_ORG_ID, SARVAM_AGENT_WORKSPACE_ID, and SARVAM_AGENT_APP_ID to backend env.",
+        )
+    doc = own(db, Document, document_id, user)
+    if doc.status != "ready":
+        raise HTTPException(409, "Wait until the PDF finishes processing.")
+    usage.check(db, user.id, max_session_cost())
+    try:
+        import sarvam_conv_ai_sdk  # noqa: F401
+    except ImportError:
+        raise HTTPException(
+            503,
+            "Install sarvam-conv-ai-sdk on the backend to enable live Viva practice.",
+        )
+    return {
+        "ticket": _make_ticket(user.id, doc.id),
+        "maxSeconds": MAX_SESSION_SECONDS,
+    }
+
+
 @router.websocket("/{document_id}/ws")
 async def viva_session(websocket: WebSocket, document_id: int, language: str = "en-IN"):
     await websocket.accept()
@@ -150,7 +193,7 @@ async def viva_session(websocket: WebSocket, document_id: int, language: str = "
     started_at: float | None = None
     user: User | None = None
     try:
-        user = _authenticate_ws(websocket, db)
+        user = _authenticate_ws(websocket, db, document_id)
         if not user:
             await websocket.send_json({"type": "error", "message": "Please sign in to start Viva practice."})
             await websocket.close(code=4401)

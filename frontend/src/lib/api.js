@@ -137,12 +137,17 @@ export async function speak(text, language) {
   await new Audio('data:audio/wav;base64,' + audio).play()
 }
 
+const DEFAULT_PROD_WS_BASE = 'wss://block-study-space.onrender.com'
 export const getVivaStatus = () => request('/viva/status')
-export function vivaWebSocketUrl(documentId, language) {
-  const wsBase = BASE.startsWith('http')
-    ? BASE.replace(/^http/, 'ws')
-    : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}${BASE}`
-  return `${wsBase}/viva/${documentId}/ws?language=${encodeURIComponent(language)}`
+export const createVivaTicket = (documentId) => postJson(`/viva/${documentId}/ticket`, {})
+export function vivaWebSocketUrl(documentId, language, ticket) {
+  const wsBase = (
+    import.meta.env.VITE_WS_URL
+    || (localHost ? BASE.replace(/^http/, 'ws') : DEFAULT_PROD_WS_BASE)
+  ).replace(/\/$/, '')
+  const params = new URLSearchParams({ language })
+  if (ticket) params.set('ticket', ticket)
+  return `${wsBase}/viva/${documentId}/ws?${params.toString()}`
 }
 
 // -> [{ question, options: string[], answer: number, explanation }]

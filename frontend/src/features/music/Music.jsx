@@ -58,18 +58,11 @@ export default function Music() {
     controller.current.togglePlay()
   }
 
-  function previous() {
+  function restart() {
     const current = controller.current
     if (!current) return
-    if (typeof current.previousTrack === 'function') current.previousTrack()
-    else if (typeof current.previous === 'function') current.previous()
-  }
-
-  function next() {
-    const current = controller.current
-    if (!current) return
-    if (typeof current.nextTrack === 'function') current.nextTrack()
-    else if (typeof current.next === 'function') current.next()
+    if (typeof current.restart === 'function') current.restart()
+    else if (typeof current.seek === 'function') current.seek(0)
   }
 
   return (
@@ -81,11 +74,10 @@ export default function Music() {
         {artist && <span>{artist}</span>}
       </div>
       <div className="spotify-controls" aria-label="Playlist controls">
-        <button type="button" onClick={previous} disabled={!ready} aria-label="Previous track" data-tooltip="Previous track" data-tooltip-pos="bottom">◀</button>
+        <button type="button" onClick={restart} disabled={!ready} aria-label="Restart track" data-tooltip="Restart track" data-tooltip-pos="bottom">↺</button>
         <button type="button" onClick={toggle} disabled={!ready} aria-label={playing ? 'Pause playlist' : 'Play playlist'} data-tooltip={playing ? 'Pause' : 'Play'} data-tooltip-pos="bottom">
           {playing ? 'Ⅱ' : '▶'}
         </button>
-        <button type="button" onClick={next} disabled={!ready} aria-label="Next track" data-tooltip="Next track" data-tooltip-pos="bottom">▶|</button>
       </div>
       <div ref={host} className="spotify-player" aria-label="Spotify playlist player" />
     </div>

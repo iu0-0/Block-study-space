@@ -1,4 +1,4 @@
-import { vivaWebSocketUrl } from './api.js'
+import { createVivaTicket, vivaWebSocketUrl } from './api.js'
 
 const SAMPLE_RATE = 16000
 export const MAX_VIVA_SECONDS = 300
@@ -95,6 +95,17 @@ export function createVivaSession({ documentId, language, onState, onTranscript,
 
   async function start() {
     onState?.('connecting')
+    let ticket
+    try {
+      const res = await createVivaTicket(documentId)
+      ticket = res?.ticket
+    } catch (error) {
+      onError?.(error?.message || 'Could not start Viva practice.')
+      cleanup('idle')
+      return
+    }
+    if (closed) return
+
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
     } catch {
@@ -102,6 +113,7 @@ export function createVivaSession({ documentId, language, onState, onTranscript,
       cleanup('idle')
       return
     }
+    if (closed) return
 
     try {
       const AudioContextCtor = window.AudioContext || window.webkitAudioContext
@@ -116,7 +128,7 @@ export function createVivaSession({ documentId, language, onState, onTranscript,
         }
       }
 
-      ws = new WebSocket(vivaWebSocketUrl(documentId, language))
+      ws = new WebSocket(vivaWebSocketUrl(documentId, language, ticket))
       ws.binaryType = 'arraybuffer'
 
       ws.onmessage = (event) => {

@@ -25,7 +25,10 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .app { position: relative; height: 100vh; height: 100dvh; min-height: 360px; overflow: hidden; }
 .scene { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; background: #2a1f3d; }
 
-.topbar { position: relative; z-index: 10; display: flex; justify-content: space-between; align-items: center; padding: 8px 20px; background: var(--glass); border-bottom: 1px solid var(--glass-line); color: #fff6ee; }
+.topbar { position: relative; z-index: 10; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 20px; background: var(--glass); border-bottom: 1px solid var(--glass-line); color: #fff6ee; }
+.topbar-actions { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.demo-badge { padding: 5px 12px; border: 1px solid #ffd76a; border-radius: 20px; background: rgba(255, 215, 106, .16); color: #ffe9a8; font-family: var(--pixel); font-size: .82rem; font-weight: 700; white-space: nowrap; }
+.demo-badge:hover { background: rgba(255, 215, 106, .28); }
 .brand, .user-btn { display: flex; align-items: center; gap: 12px; font-size: 1.35rem; font-weight: 700; }
 .user-btn { background: none; border: 0; font-size: 1.1rem; }
 .topbar-avatar { width: 36px; height: 36px; border: 2px solid var(--glass-line); border-radius: 50%; object-fit: cover; }
@@ -211,6 +214,10 @@ textarea { width: 100%; resize: vertical; }
 .signin-field input::placeholder { color: var(--muted); opacity: .75; }
 .signin-field input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); outline: none; }
 .signin-submit { min-height: 44px; }
+.signin-demo { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.btn.demo-entry { background: var(--surface); color: var(--text); border: 1px dashed var(--primary); }
+.btn.demo-entry:hover { background: var(--soft); }
+.signin-note { color: var(--muted); font-size: .78rem; }
 
 @media (max-width: 1100px) {
   .brand span { font-size: 1.1rem; }
@@ -227,6 +234,8 @@ textarea { width: 100%; resize: vertical; }
   .topbar { min-height: 58px; padding: 7px 10px; }
   .brand { gap: 6px; }
   .brand span { display: none; }
+  .topbar-actions { gap: 8px; }
+  .demo-badge { padding: 4px 8px; font-size: .72rem; }
   .user-btn { max-width: 58vw; gap: 8px; }
   .user-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .topbar-avatar { width: 34px; height: 34px; }

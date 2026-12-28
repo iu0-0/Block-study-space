@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-export default function Pomodoro({ timer }) {
+export default function Pomodoro({ timer, focusMinutes = 0, demo = false }) {
   const [customHours, setCustomHours] = useState(0)
   const [customMinutes, setCustomMinutes] = useState(30)
   const [customSeconds, setCustomSeconds] = useState(0)
@@ -39,6 +39,9 @@ export default function Pomodoro({ timer }) {
         <button className="btn" onClick={timer.running ? timer.pause : timer.start}>{timer.running ? 'Pause' : 'Start'}</button>
         <button className="btn ghost" onClick={() => timer.reset()}>Reset</button>
       </div>
+      {demo
+        ? <p className="muted">Demo timer · sessions not saved</p>
+        : focusMinutes > 0 && <p className="muted">Total focus saved: {focusMinutes} min</p>}
     </div>
   )
 }

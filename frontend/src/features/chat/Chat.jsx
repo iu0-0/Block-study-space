@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import PixelIcon from '../../components/PixelIcon.jsx'
-import { askQuestion, LANGUAGES, speak, uploadDocument } from '../../lib/api.js'
+import { askQuestion, getChatHistory, LANGUAGES, speak, uploadDocument } from '../../lib/api.js'
+import { demoAnswer } from '../../lib/demo.js'
 import { useRecorder } from '../../lib/useRecorder.js'
 
 const SUGGESTIONS = ['Explain this simply', 'Summarise the key points', 'Give an example', 'What might be asked in a viva?', 'Make a quiz']
 
-export default function Chat({ doc, setDoc, language, setLanguage, actions }) {
+export default function Chat({ doc, setDoc, language, setLanguage, actions, demo = false }) {
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -15,29 +16,52 @@ export default function Chat({ doc, setDoc, language, setLanguage, actions }) {
   const canSpeak = LANGUAGES.find((l) => l.code === language)?.voice
 
   useEffect(() => {
+    if (demo || !doc?.id || doc.demo) {
+      setMessages([])
+      return
+    }
+    let cancelled = false
+    getChatHistory(doc.id).then((items) => {
+      if (!cancelled) setMessages(items)
+    }, () => {})
+    return () => { cancelled = true }
+  }, [doc?.id, doc?.demo, demo])
+
+  useEffect(() => {
     end.current?.scrollIntoView({ block: 'nearest' }) // braces matter: an effect must not return this value
   }, [messages, busy])
 
   const push = (role, text, extra) => setMessages((m) => [...m, { id: crypto.randomUUID?.() ?? Math.random(), role, text, ...extra }])
+
+  function runActions(list) {
+    list?.forEach(({ name, value }) => {
+      if (name === 'add_todo') actions.addTodo(value)
+      if (name === 'save_note') actions.addNote(value)
+      if (name === 'start_timer') actions.startTimer()
+      if (name === 'make_quiz') actions.open('quiz')
+      if (name === 'make_flashcards') actions.open('cards')
+    })
+  }
 
   async function send(question) {
     const q = question.trim()
     if (!q || busy) return
     setInput('')
     setError('')
+    const current = messages
     push('user', q)
     if (!doc) return setError('Upload a PDF first.')
+    if (demo) {
+      const res = demoAnswer(q, current)
+      push('bot', res.text, { pages: res.pages, language })
+      runActions(res.actions)
+      return
+    }
     setBusy(true)
     try {
       const res = await askQuestion({ documentId: doc?.id, question: q, language })
       push('bot', res.text, { pages: res.pages, language })
-      res.actions?.forEach(({ name, value }) => {
-        if (name === 'add_todo') actions.addTodo(value)
-        if (name === 'save_note') actions.addNote(value)
-        if (name === 'start_timer') actions.startTimer()
-        if (name === 'make_quiz') actions.open('quiz')
-        if (name === 'make_flashcards') actions.open('cards')
-      })
+      runActions(res.actions)
     } catch (e) {
       setError(e.message)
     }
@@ -48,6 +72,7 @@ export default function Chat({ doc, setDoc, language, setLanguage, actions }) {
     const file = e.target.files[0]
     e.target.value = ''
     if (!file) return
+    if (demo) return setError('Sign in to upload and analyze your own PDFs.')
     if (!/\.pdf$/i.test(file.name)) return setError('Choose a PDF file.')
     setError('')
     setBusy(true)
@@ -57,6 +82,17 @@ export default function Chat({ doc, setDoc, language, setLanguage, actions }) {
       setError(err.message)
     }
     setBusy(false)
+  }
+
+  function handleSpeak(text, lang) {
+    if (demo) return setError('Sign in to use voice playback.')
+    speak(text, lang).catch((e) => setError(e.message))
+  }
+
+  function handleVoice() {
+    if (demo) return setError('Sign in to use voice input.')
+    setError('')
+    voice.toggle()
   }
 
   return (
@@ -73,15 +109,21 @@ export default function Chat({ doc, setDoc, language, setLanguage, actions }) {
       </div>
 
       <div className="messages" aria-live="polite">
-        {messages.length === 0 && <p className="muted">Ask about your PDF, or try “add task revise graphs” or “start timer”.</p>}
+        {messages.length === 0 && (
+          <p className="muted">
+            {demo
+              ? 'Demo Space: try a suggestion chip or type “add task revise graphs” or “start timer”.'
+              : 'Ask about your PDF, or try “add task revise graphs” or “start timer”.'}
+          </p>
+        )}
         {messages.map((m) => (
           <div key={m.id} className={`msg ${m.role}`}>
             {m.text}
-            {m.role === 'bot' && m.language && (
+            {m.role === 'bot' && (
               <div className="msg-tools">
                 {m.pages?.length > 0 && <span>Page {m.pages.join(', ')}</span>}
-                <button onClick={() => speak(m.text, m.language).catch((e) => setError(e.message))}
-                  disabled={!LANGUAGES.find((l) => l.code === m.language)?.voice}>Read aloud</button>
+                <button onClick={() => handleSpeak(m.text, m.language || language)}
+                  disabled={!demo && !LANGUAGES.find((l) => l.code === (m.language || language))?.voice}>Read aloud</button>
                 <button onClick={() => actions.addNote(m.text)}>Add to notes</button>
               </div>
             )}
@@ -99,8 +141,8 @@ export default function Chat({ doc, setDoc, language, setLanguage, actions }) {
       </div>
       <form className="row" onSubmit={(e) => { e.preventDefault(); send(input) }}>
         <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask a question" aria-label="Question" />
-        <button type="button" className={`btn ghost square ${voice.status === 'recording' ? 'rec' : ''}`} onClick={voice.toggle}
-          disabled={voice.status === 'working'} aria-label={voice.status === 'recording' ? 'Stop recording' : 'Ask by voice'}
+        <button type="button" className={`btn ghost square ${voice.status === 'recording' ? 'rec' : ''}`} onClick={handleVoice}
+          disabled={!demo && voice.status === 'working'} aria-label={voice.status === 'recording' ? 'Stop recording' : 'Ask by voice'}
           data-tooltip={voice.status === 'recording' ? 'Stop recording' : 'Ask by voice'} data-tooltip-pos="top-end">
           <PixelIcon name="mic" size={18} />
         </button>

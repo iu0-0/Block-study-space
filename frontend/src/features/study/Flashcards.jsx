@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { makeFlashcards } from '../../lib/api.js'
+import { DEMO_FLASHCARDS } from '../../lib/demo.js'
 
-export default function Flashcards({ doc }) {
+export default function Flashcards({ doc, demo = false }) {
   const [queue, setQueue] = useState(null)
   const [flipped, setFlipped] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -11,7 +12,7 @@ export default function Flashcards({ doc }) {
     setBusy(true)
     setError('')
     try {
-      setQueue(await makeFlashcards(doc?.id))
+      setQueue(demo ? DEMO_FLASHCARDS : await makeFlashcards(doc?.id))
       setFlipped(false)
     } catch (e) {
       setError(e.message)

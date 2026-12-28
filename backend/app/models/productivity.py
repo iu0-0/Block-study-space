@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import ForeignKey, Text
+from sqlalchemy import JSON, ForeignKey, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..database import Base
@@ -29,3 +29,15 @@ class PomodoroSession(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     minutes: Mapped[int]
     finished_at: Mapped[datetime] = mapped_column(default=now)
+
+
+class UserWorkspace(Base):
+    __tablename__ = "user_workspaces"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True, index=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    todo_lists: Mapped[list] = mapped_column(JSON, default=list)
+    active_todo_id: Mapped[str] = mapped_column(default="default")
+    theme: Mapped[str] = mapped_column(default="light")
+    language: Mapped[str] = mapped_column(default="en-IN")
+    updated_at: Mapped[datetime] = mapped_column(default=now, onupdate=now)

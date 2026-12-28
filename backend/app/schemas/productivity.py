@@ -1,4 +1,8 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
+
+from .chat import Language
 
 
 class NoteIn(BaseModel):
@@ -20,3 +24,28 @@ class TodoOut(TodoIn):
 
 class SessionIn(BaseModel):
     minutes: int = Field(ge=1, le=180)
+
+
+class TodoListItem(BaseModel):
+    id: int | str
+    title: str = Field(max_length=200)
+    done: bool = False
+
+
+class TodoListState(BaseModel):
+    id: str = Field(min_length=1, max_length=100)
+    name: str = Field(min_length=1, max_length=100)
+    todos: list[TodoListItem] = Field(default_factory=list, max_length=200)
+
+
+class WorkspaceIn(BaseModel):
+    notes: str = Field(default="", max_length=100_000)
+    todoLists: list[TodoListState] = Field(default_factory=list, max_length=10)
+    activeTodoId: str = Field(default="default", max_length=100)
+    theme: Literal["light", "dark"] = "light"
+    language: Language = "en-IN"
+
+
+class WorkspaceOut(WorkspaceIn):
+    focusMinutes: int = 0
+    initialized: bool = False

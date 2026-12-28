@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { makeQuiz } from '../../lib/api.js'
+import { DEMO_QUIZ } from '../../lib/demo.js'
 
-export default function Quiz({ doc }) {
+export default function Quiz({ doc, demo = false }) {
   const [questions, setQuestions] = useState([])
   const [index, setIndex] = useState(0)
   const [choice, setChoice] = useState(null)
@@ -13,7 +14,7 @@ export default function Quiz({ doc }) {
     setBusy(true)
     setError('')
     try {
-      setQuestions(await makeQuiz(doc?.id))
+      setQuestions(demo ? DEMO_QUIZ : await makeQuiz(doc?.id))
       setIndex(0)
       setScore(0)
       setChoice(null)

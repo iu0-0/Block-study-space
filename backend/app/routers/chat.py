@@ -6,9 +6,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..dependencies import current_user, ready_document
-from ..models import Message, User
-from ..schemas.chat import Answer, Question
+from ..dependencies import current_user, own, ready_document
+from ..models import Document, Message, User
+from ..schemas.chat import Answer, MessageOut, Question
 from ..services import retrieval, sarvam_client, tools
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -29,6 +29,17 @@ def search_words(db, user_id: int, question: str) -> str:
         return sarvam_client.translate(db, user_id, question, "en-IN")
     except sarvam_client.SarvamError:
         return question  # search still works, just less precisely
+
+
+@router.get("/{document_id}/history", response_model=list[MessageOut])
+def history(document_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    doc = own(db, Document, document_id, user)
+    rows = db.scalars(
+        select(Message)
+        .where(Message.user_id == user.id, Message.document_id == doc.id)
+        .order_by(Message.id)
+    ).all()
+    return [MessageOut(id=row.id, role=row.role, text=row.text, pages=row.pages or []) for row in rows]
 
 
 @router.post("/{document_id}", response_model=Answer)

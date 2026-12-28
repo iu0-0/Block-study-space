@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { login, register } from '../../lib/api.js'
 
-export default function SignIn({ onDone }) {
+export default function SignIn({ onDone, onDemo }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [creating, setCreating] = useState(false)
@@ -62,6 +62,14 @@ export default function SignIn({ onDone }) {
       <button type="button" className="btn ghost" disabled={submitting} onClick={() => { setCreating(!creating); setError('') }}>
         {creating ? 'I have an account' : 'New here? Create account'}
       </button>
+      {onDemo && (
+        <div className="signin-demo">
+          <button type="button" className="btn demo-entry" disabled={submitting} onClick={onDemo}>
+            Try Demo Space
+          </button>
+          <span className="signin-note">No login required · Activity is not saved</span>
+        </div>
+      )}
       {error && <p className="error">{error}</p>}
     </form>
   )

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Panel from './components/Panel.jsx'
 import PixelIcon from './components/PixelIcon.jsx'
 import Scene from './components/Scene.jsx'
@@ -10,8 +10,8 @@ import Flashcards from './features/study/Flashcards.jsx'
 import Quiz from './features/study/Quiz.jsx'
 import TodoList from './features/todo/TodoList.jsx'
 import SignIn from './features/auth/SignIn.jsx'
-import { logout, me, updateProfile } from './lib/api.js'
-import { useStored } from './lib/storage.js'
+import { getWorkspace, listDocuments, logout, me, recordPomodoro, saveWorkspace, updateProfile } from './lib/api.js'
+import { DEMO_DOC, DEMO_NOTES, DEMO_TODOS } from './lib/demo.js'
 import { usePomodoro } from './state/usePomodoro.js'
 
 const START_TODOS = [
@@ -19,35 +19,172 @@ const START_TODOS = [
   { id: 2, title: 'Web Viva Prep', done: false },
   { id: 3, title: 'Project Update', done: false },
 ]
-const MENU = ['Profile', 'Settings', 'About', 'Logout']
+const DEFAULT_LISTS = (todos = START_TODOS) => [{ id: 'default', name: 'My To-Do List', todos }]
+const AUTH_MENU = ['Profile', 'Settings', 'About', 'Logout']
+const DEMO_MENU = ['Settings', 'About', 'Sign in']
 
 export default function App() {
-  const [theme, setTheme] = useStored('theme', 'light')
-  const [todoLists, setTodoLists] = useStored('todoLists', [
-    { id: 'default', name: 'My To-Do List', todos: START_TODOS },
-  ])
-  const [activeTodoId, setActiveTodoId] = useStored('activeTodoId', 'default')
-  const [notes, setNotes] = useStored('notes', '')
-  const [name, setName] = useStored('name', '')
-  const [avatar, setAvatar] = useStored('avatar', '')
+  const [mode, setMode] = useState('none') // 'none' | 'demo' | 'auth'
+  const [theme, setTheme] = useState('light')
+  const [todoLists, setTodoLists] = useState(() => DEFAULT_LISTS())
+  const [activeTodoId, setActiveTodoId] = useState('default')
+  const [notes, setNotes] = useState('')
+  const [name, setName] = useState('')
+  const [avatar, setAvatar] = useState('')
   const [avatarError, setAvatarError] = useState('')
-  const [language, setLanguage] = useStored('language', 'en-IN')
+  const [language, setLanguage] = useState('en-IN')
+  const [focusMinutes, setFocusMinutes] = useState(0)
   const [doc, setDoc] = useState(null)
   const [stack, setStack] = useState([]) // open panels, last one on top
   const [menu, setMenu] = useState(false)
   const [page, setPage] = useState(null) // Profile | Settings | About
-  const [signedIn, setSignedIn] = useState(false)
-  const timer = usePomodoro()
+  const [saveState, setSaveState] = useState('loading') // 'loading' | 'saving' | 'saved' | 'error'
 
-  function applyUser(user) {
+  const workspaceReadyRef = useRef(false)
+  const skipNextSaveRef = useRef(false)
+  const dirtyRef = useRef(false)
+  const saveTimerRef = useRef(null)
+  const modeRef = useRef(mode)
+  const latestWorkspaceRef = useRef({ notes, todoLists, activeTodoId, theme, language })
+
+  useEffect(() => {
+    modeRef.current = mode
+  }, [mode])
+
+  useEffect(() => {
+    latestWorkspaceRef.current = { notes, todoLists, activeTodoId, theme, language }
+  }, [notes, todoLists, activeTodoId, theme, language])
+
+  const isDemo = mode === 'demo'
+  const isAuth = mode === 'auth'
+
+  const handlePomodoroComplete = useCallback((minutes) => {
+    if (modeRef.current !== 'auth') return
+    setFocusMinutes((total) => total + minutes)
+    recordPomodoro(minutes).catch(() => {})
+  }, [])
+
+  const timer = usePomodoro(handlePomodoroComplete)
+
+  const flushWorkspace = useCallback(async ({ keepalive = false } = {}) => {
+    clearTimeout(saveTimerRef.current)
+    if (modeRef.current !== 'auth' || !workspaceReadyRef.current || !dirtyRef.current) return
+    dirtyRef.current = false
+    setSaveState('saving')
+    try {
+      await saveWorkspace(latestWorkspaceRef.current, { keepalive })
+      setSaveState('saved')
+    } catch {
+      dirtyRef.current = true
+      setSaveState('error')
+    }
+  }, [])
+
+  const applyUser = useCallback(async (user) => {
+    clearTimeout(saveTimerRef.current)
+    workspaceReadyRef.current = false
+    dirtyRef.current = false
+    setSaveState('loading')
     setName(user?.name?.trim() || user?.email?.split('@')[0] || '')
     setAvatar(user?.profile_picture || '')
-    setSignedIn(true)
+    setStack([])
+    setMenu(false)
+    setPage(null)
+    setDoc(null)
+    setMode('auth')
+
+    try {
+      const ws = await getWorkspace()
+      skipNextSaveRef.current = true
+      if (ws.initialized) {
+        setNotes(ws.notes || '')
+        const lists = ws.todoLists?.length ? ws.todoLists : DEFAULT_LISTS()
+        setTodoLists(lists)
+        setActiveTodoId(lists.some((item) => item.id === ws.activeTodoId) ? ws.activeTodoId : lists[0].id)
+        setTheme(ws.theme === 'dark' ? 'dark' : 'light')
+        setLanguage(ws.language || 'en-IN')
+      } else {
+        setNotes('')
+        setTodoLists(DEFAULT_LISTS())
+        setActiveTodoId('default')
+        setTheme('light')
+        setLanguage('en-IN')
+      }
+      setFocusMinutes(ws.focusMinutes || 0)
+      workspaceReadyRef.current = true
+      setSaveState('saved')
+    } catch {
+      setSaveState('error')
+    }
+
+    listDocuments().then((docs) => {
+      const latestReady = docs.find((item) => item.status === 'ready')
+      if (latestReady) setDoc(latestReady)
+    }, () => {})
+  }, [])
+
+  function enterDemo() {
+    clearTimeout(saveTimerRef.current)
+    workspaceReadyRef.current = false
+    dirtyRef.current = false
+    setMode('demo')
+    setName('Guest')
+    setAvatar('')
+    setNotes(DEMO_NOTES)
+    setTodoLists(DEFAULT_LISTS(DEMO_TODOS))
+    setActiveTodoId('default')
+    setTheme('dark')
+    setLanguage('en-IN')
+    setFocusMinutes(0)
+    setDoc(DEMO_DOC)
+    setStack([])
+    setMenu(false)
+    setPage(null)
+  }
+
+  function exitDemo() {
+    setMode('none')
+    setName('')
+    setAvatar('')
+    setNotes('')
+    setTodoLists(DEFAULT_LISTS())
+    setActiveTodoId('default')
+    setFocusMinutes(0)
+    setDoc(null)
+    setStack([])
+    setMenu(false)
+    setPage(null)
   }
 
   useEffect(() => {
-    me().then(applyUser, () => {})
-  }, [])
+    me().then((user) => {
+      if (modeRef.current === 'none') applyUser(user)
+    }, () => {})
+  }, [applyUser])
+
+  useEffect(() => {
+    if (!isAuth || !workspaceReadyRef.current) return
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false
+      return
+    }
+    dirtyRef.current = true
+    setSaveState('saving')
+    clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = setTimeout(() => {
+      flushWorkspace()
+    }, 700)
+    return () => clearTimeout(saveTimerRef.current)
+  }, [isAuth, notes, todoLists, activeTodoId, theme, language, flushWorkspace])
+
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') flushWorkspace({ keepalive: true })
+    }
+    document.addEventListener('visibilitychange', onHide)
+    return () => document.removeEventListener('visibilitychange', onHide)
+  }, [flushWorkspace])
+
   useEffect(() => { document.documentElement.dataset.theme = theme }, [theme])
   useEffect(() => { document.title = timer.running ? `${timer.time} · Block Study Space` : 'Block Study Space' }, [timer.running, timer.time])
   useEffect(() => {
@@ -62,10 +199,14 @@ export default function App() {
   }, [])
 
   async function signOut() {
+    await flushWorkspace({ keepalive: true }).catch(() => {})
     await logout().catch(() => {})
     try {
       localStorage.removeItem('bss:name')
       localStorage.removeItem('bss:avatar')
+      localStorage.removeItem('bss:notes')
+      localStorage.removeItem('bss:todoLists')
+      localStorage.removeItem('bss:activeTodoId')
     } catch {
       /* storage unavailable */
     }
@@ -73,10 +214,11 @@ export default function App() {
   }
 
   async function saveProfile() {
+    if (!isAuth) return
     try {
       await updateProfile(name, avatar)
     } catch {
-      // Keep the locally stored profile available even if the server is unreachable.
+      // Keep the current profile in state if the server is temporarily unreachable.
     }
   }
 
@@ -161,13 +303,15 @@ export default function App() {
     </button>
   )
 
-  if (!signedIn)
+  if (mode === 'none')
     return (
       <main className="app">
         <Scene theme={theme} />
-        <SignIn onDone={applyUser} />
+        <SignIn onDone={applyUser} onDemo={enterDemo} />
       </main>
     )
+
+  const menuItems = isDemo ? DEMO_MENU : AUTH_MENU
 
   return (
     <main className="app">
@@ -175,16 +319,39 @@ export default function App() {
 
       <header className="topbar">
         <div className="brand"><PixelIcon name="logo" size={36} /><span>Block Study Space</span></div>
-        <button className="user-btn" onClick={() => setMenu(!menu)} aria-expanded={menu}>
-          {avatar
-            ? <img className="topbar-avatar" src={avatar} alt="" />
-            : <PixelIcon name="user" size={32} />}
-          <span>{name}</span> ▾
-        </button>
+        <div className="topbar-actions">
+          {isDemo && (
+            <button
+              type="button"
+              className="demo-badge"
+              onClick={exitDemo}
+              data-tooltip="Exit demo and sign in to save"
+              data-tooltip-pos="bottom"
+            >
+              Demo Space · Not saved
+            </button>
+          )}
+          <button className="user-btn" onClick={() => setMenu(!menu)} aria-expanded={menu}>
+            {avatar
+              ? <img className="topbar-avatar" src={avatar} alt="" />
+              : <PixelIcon name="user" size={32} />}
+            <span>{name}</span> ▾
+          </button>
+        </div>
         {menu && (
           <nav className="menu">
-            {MENU.map((item) => (
-              <button key={item} onClick={() => { setMenu(false); item === 'Logout' ? signOut() : setPage(item) }}>{item}</button>
+            {menuItems.map((item) => (
+              <button
+                key={item}
+                onClick={() => {
+                  setMenu(false)
+                  if (item === 'Logout') signOut()
+                  else if (item === 'Sign in') exitDemo()
+                  else setPage(item)
+                }}
+              >
+                {item}
+              </button>
             ))}
           </nav>
         )}
@@ -218,10 +385,10 @@ export default function App() {
       <div className="dock right">{dockButton('chat', 'Study chatbot', 'chat', 'top-end')}</div>
 
       <Panel title="Study Buddy" x={window.innerWidth - 440} y={90} width={420} {...panel('chat')}>
-        <Chat doc={doc} setDoc={setDoc} language={language} setLanguage={setLanguage} actions={actions} />
+        <Chat doc={doc} setDoc={setDoc} language={language} setLanguage={setLanguage} actions={actions} demo={isDemo} />
       </Panel>
       <Panel title="Notes" x={40} y={90} width={400} {...panel('notes')}>
-        <Notes notes={notes} setNotes={setNotes} language={language} />
+        <Notes notes={notes} setNotes={setNotes} language={language} demo={isDemo} saveState={saveState} />
       </Panel>
       <Panel title="To-Do Lists" x={window.innerWidth - 500} y={120} width={390} {...panel('todo-manager')}>
         <TodoList
@@ -256,13 +423,13 @@ export default function App() {
         </Panel>
       ))}
       <Panel title="Pomodoro" x={Math.max(24, window.innerWidth - 780)} y={300} width={300} {...panel('timer')}>
-        <Pomodoro timer={timer} />
+        <Pomodoro timer={timer} focusMinutes={focusMinutes} demo={isDemo} />
       </Panel>
       <Panel title="Quiz" x={180} y={110} {...panel('quiz')}>
-        <Quiz doc={doc} />
+        <Quiz doc={doc} demo={isDemo} />
       </Panel>
       <Panel title="Flashcards" x={260} y={150} {...panel('cards')}>
-        <Flashcards doc={doc} />
+        <Flashcards doc={doc} demo={isDemo} />
       </Panel>
 
       {page && (
@@ -301,7 +468,13 @@ export default function App() {
                 </select>
               </label>
             )}
-            {page === 'About' && <p>A study space to read PDFs, take notes and test yourself with Sarvam AI.</p>}
+            {page === 'About' && (
+              <p>
+                {isDemo
+                  ? 'You are exploring Demo Space. Activity is not saved until you sign in or create an account.'
+                  : 'A study space to read PDFs, take notes and test yourself with Sarvam AI. Your notes, tasks, chat history, and focus minutes are backed up to your account.'}
+              </p>
+            )}
             <button className="btn" onClick={closePage}>Close</button>
           </div>
         </div>

@@ -54,6 +54,17 @@ export const updateProfile = (name, profilePicture) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, profile_picture: profilePicture }),
   })
+export const getWorkspace = () => request('/workspace')
+export const saveWorkspace = (data, { keepalive = false } = {}) =>
+  request('/workspace', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+    keepalive,
+  })
+export const listDocuments = () => request('/documents')
+export const getChatHistory = (documentId) => request(`/chat/${documentId}/history`)
+export const recordPomodoro = (minutes) => postJson('/pomodoro', { minutes })
 
 export const LANGUAGES = [
   { code: 'en-IN', name: 'English', voice: true },

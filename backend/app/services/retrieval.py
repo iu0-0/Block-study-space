@@ -19,6 +19,11 @@ def spread(chunks: list[Chunk], limit: int) -> list[Chunk]:
 STOPWORDS = set("""a about an and are as at be by can could define describe do does explain for from give how i in is it
 me of on or please tell that the this to was what when where which who why will with would you""".split())
 
+# Generic study-request words stripped from queries so suggestion chips like
+# "Give an example" or "Explain this simply" fall back to conversation topic or spread().
+GENERIC_QUERY_TERMS = set("""asked better concept detail document example important key might more
+note overview pdf point simple simply summarise summarie summarize summary topic viva""".split())
+
 
 def _tokens(text: str) -> list[str]:
     words = re.findall(r"[a-z0-9]+", text.lower())
@@ -27,8 +32,12 @@ def _tokens(text: str) -> list[str]:
             for w in words if w not in STOPWORDS]
 
 
+def topic_tokens(text: str) -> list[str]:
+    return [term for term in _tokens(text) if term not in GENERIC_QUERY_TERMS]
+
+
 def bm25(chunks: list[Chunk], question: str, limit: int = 12) -> list[Chunk]:
-    query = _tokens(question)
+    query = topic_tokens(question)
     if not query:
         return spread(chunks, limit)
 
@@ -61,7 +70,7 @@ def bm25(chunks: list[Chunk], question: str, limit: int = 12) -> list[Chunk]:
     return [chunks[index] for index in sorted(indexes)]
 
 
-def find(doc: Document, question: str, limit: int = 6) -> list[Chunk]:
+def find(doc: Document, question: str, limit: int = 8) -> list[Chunk]:
     total_characters = sum(len(chunk.text) for chunk in doc.chunks)
     if total_characters < 24000:
         return doc.chunks

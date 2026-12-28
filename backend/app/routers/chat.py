@@ -2,6 +2,7 @@ import re
 from pathlib import Path
 
 from fastapi import APIRouter, Depends
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -11,12 +12,13 @@ from ..schemas.chat import Answer, Question
 from ..services import retrieval, sarvam_client, tools
 
 router = APIRouter(prefix="/chat", tags=["chat"])
-PROMPT = (Path(__file__).parent.parent / "prompts" / "answer.txt").read_text()
+PROMPT = (Path(__file__).parent.parent / "prompts" / "answer.txt").read_text(encoding="utf-8")
 NAMES = {"en-IN": "English", "hi-IN": "Hindi", "bn-IN": "Bengali", "ta-IN": "Tamil", "te-IN": "Telugu", "mr-IN": "Marathi",
          "gu-IN": "Gujarati", "kn-IN": "Kannada", "ml-IN": "Malayalam", "pa-IN": "Punjabi", "od-IN": "Odia",
          "as-IN": "Assamese", "ur-IN": "Urdu"}
 NOT_COVERED = "The PDF does not cover this."
 UNVERIFIED = "Note: this answer has no page reference, so check it against your PDF."
+HISTORY_LIMIT = 6
 
 
 def search_words(db, user_id: int, question: str) -> str:
@@ -32,11 +34,24 @@ def search_words(db, user_id: int, question: str) -> str:
 @router.post("/{document_id}", response_model=Answer)
 def ask(document_id: int, body: Question, user: User = Depends(current_user), db: Session = Depends(get_db)):
     doc = ready_document(db, document_id, user)
-    chunks = retrieval.find(doc, search_words(db, user.id, body.question))
-    messages = [
-        {"role": "system", "content": PROMPT.format(language=NAMES[body.language])},
-        {"role": "user", "content": f"PDF passages:\n{retrieval.as_context(chunks)}\n\nQuestion: {body.question}"},
-    ]
+    history = list(reversed(
+        db.scalars(
+            select(Message)
+            .where(Message.user_id == user.id, Message.document_id == doc.id)
+            .order_by(Message.id.desc())
+            .limit(HISTORY_LIMIT)
+        ).all()
+    ))
+    query = search_words(db, user.id, body.question)
+    if not retrieval.topic_tokens(query):
+        previous = next((m.text for m in reversed(history) if m.role == "user"), "")
+        if previous:
+            query = search_words(db, user.id, previous)
+    chunks = retrieval.find(doc, query)
+    messages = [{"role": "system", "content": PROMPT.format(language=NAMES[body.language])}]
+    for item in history:
+        messages.append({"role": "assistant" if item.role == "bot" else "user", "content": item.text[:1500]})
+    messages.append({"role": "user", "content": f"PDF passages:\n{retrieval.as_context(chunks)}\n\nQuestion: {body.question}"})
     text, calls = sarvam_client.chat(db, user.id, messages, tools=tools.TOOLS)
     actions, confirmation = tools.to_actions(calls)
     text = text.strip() or confirmation or "I could not produce an answer. Please ask again."

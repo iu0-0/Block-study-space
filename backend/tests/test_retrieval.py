@@ -47,3 +47,10 @@ def test_bm25_uses_even_spacing_when_nothing_matches():
 def test_spread_is_plain_evenly_spaced():
     chunks = [Chunk(page=i, text=str(i)) for i in range(1, 11)]
     assert [chunk.page for chunk in spread(chunks, 3)] == [1, 5, 10]
+
+
+def test_generic_prompts_use_even_spacing():
+    chunks = [Chunk(page=i, text=f"Page {i} key point example simply viva.") for i in range(1, 11)]
+    for prompt in ("Give an example", "Explain this simply", "Summarise the key points", "What might be asked in a viva?"):
+        result = bm25(chunks, prompt, 4)
+        assert [chunk.page for chunk in result] == [1, 4, 7, 10]

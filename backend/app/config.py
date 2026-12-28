@@ -25,12 +25,20 @@ class Settings(BaseSettings):
     # Rates used to ESTIMATE spend. Check them against your Sarvam dashboard.
     rate_chat_in_per_million: float = 10
     rate_chat_out_per_million: float = 25
+    rate_embed_per_million: float = 2.0
+    rate_prism_per_million: float = 4.0
     rate_stt_per_minute: float = 0.49
     rate_dictate_per_minute: float = 0.50
     rate_tts_per_1k_chars: float = 2
     rate_tts_v3_per_1k_chars: float = 3
     rate_translate_per_1k_chars: float = 2
     rate_parse_per_page: float = 0.5
+    rate_voice_agent_per_minute: float = 3.50
+
+    # Sarvam Voice Agents (Samvaad) — backend-only, never exposed to the browser
+    sarvam_agent_org_id: str = ""
+    sarvam_agent_workspace_id: str = ""
+    sarvam_agent_app_id: str = ""
 
 
 settings = Settings()

@@ -3,8 +3,10 @@ import PixelIcon from '../../components/PixelIcon.jsx'
 import { askQuestion, fetchSpeech, getChatHistory, LANGUAGES, uploadDocument } from '../../lib/api.js'
 import { demoAnswer } from '../../lib/demo.js'
 import { useRecorder } from '../../lib/useRecorder.js'
+import { createVivaSession, MAX_VIVA_SECONDS } from '../../lib/viva.js'
 
 const SUGGESTIONS = ['Explain this simply', 'Summarise the key points', 'Give an example', 'What might be asked in a viva?', 'Make a quiz']
+const formatClock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 
 export default function Chat({ doc, setDoc, language, setLanguage, actions, demo = false, open = true }) {
   const [messages, setMessages] = useState([])
@@ -12,12 +14,25 @@ export default function Chat({ doc, setDoc, language, setLanguage, actions, demo
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [speakingId, setSpeakingId] = useState(null)
+  const [vivaState, setVivaState] = useState('idle') // idle | connecting | active
+  const [vivaLeft, setVivaLeft] = useState(MAX_VIVA_SECONDS)
   const end = useRef(null)
   const audioRef = useRef(null)
   const speechAbortRef = useRef(null)
   const speechRunRef = useRef(0)
+  const vivaRef = useRef(null)
   const voice = useRecorder(language, setInput)
   const canSpeak = LANGUAGES.find((l) => l.code === language)?.voice
+
+  const stopViva = useCallback(() => {
+    if (vivaRef.current) {
+      const session = vivaRef.current
+      vivaRef.current = null
+      session.stop()
+    }
+    setVivaState('idle')
+    setVivaLeft(MAX_VIVA_SECONDS)
+  }, [])
 
   const stopSpeech = useCallback(() => {
     speechRunRef.current += 1
@@ -38,14 +53,21 @@ export default function Chat({ doc, setDoc, language, setLanguage, actions, demo
   }, [])
 
   useEffect(() => {
-    if (!open) stopSpeech()
-  }, [open, stopSpeech])
+    if (!open) {
+      stopSpeech()
+      stopViva()
+    }
+  }, [open, stopSpeech, stopViva])
 
   useEffect(() => {
     stopSpeech()
-  }, [doc?.id, stopSpeech])
+    stopViva()
+  }, [doc?.id, stopSpeech, stopViva])
 
-  useEffect(() => () => stopSpeech(), [stopSpeech])
+  useEffect(() => () => {
+    stopSpeech()
+    stopViva()
+  }, [stopSpeech, stopViva])
 
   useEffect(() => {
     if (demo || !doc?.id || doc.demo) {
@@ -161,6 +183,32 @@ export default function Chat({ doc, setDoc, language, setLanguage, actions, demo
     voice.toggle()
   }
 
+  function toggleViva() {
+    if (vivaState !== 'idle') {
+      stopViva()
+      return
+    }
+    if (demo) return setError('Sign in to start live Viva practice.')
+    if (!doc) return setError('Upload a PDF first.')
+    stopSpeech()
+    setError('')
+    const session = createVivaSession({
+      documentId: doc.id,
+      language,
+      onState: (state) => {
+        setVivaState(state)
+        if (state === 'idle') vivaRef.current = null
+      },
+      onTick: setVivaLeft,
+      onTranscript: ({ role, text }) => {
+        push(role === 'user' ? 'user' : 'bot', text, { language })
+      },
+      onError: (msg) => setError(msg),
+    })
+    vivaRef.current = session
+    session.start()
+  }
+
   return (
     <div className="chat">
       <div className="row">
@@ -207,6 +255,18 @@ export default function Chat({ doc, setDoc, language, setLanguage, actions, demo
       {(error || voice.error) && <p className="error">{error || voice.error}</p>}
 
       <div className="suggestions">
+        <button
+          type="button"
+          className={`chip ${vivaState !== 'idle' ? 'on' : ''}`}
+          onClick={toggleViva}
+          disabled={!doc && vivaState === 'idle'}
+        >
+          {vivaState === 'connecting'
+            ? 'Stop viva'
+            : vivaState === 'active'
+              ? `Stop viva (${formatClock(vivaLeft)})`
+              : 'Viva practice'}
+        </button>
         {SUGGESTIONS.map((s) => <button key={s} className="chip" onClick={() => send(s)}>{s}</button>)}
       </div>
       <form className="row" onSubmit={(e) => { e.preventDefault(); send(input) }}>

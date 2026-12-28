@@ -4,6 +4,7 @@ import json
 import time
 from functools import lru_cache
 
+import httpx
 from sarvamai import SarvamAI
 
 from ..config import settings
@@ -17,6 +18,16 @@ VOICES = {
 }
 NO_VOICE = {"as-IN", "ur-IN"}
 DICTATE_LANGUAGE_MAP = {"od-IN": "or-IN"}  # /v2/dictate uses or-IN for Odia
+EMBEDDINGS_URL = "https://api.sarvam.ai/v2/embeddings"
+PRISM_ROUTE_CRITERIA = {
+    "pdf_question": "A question asking to explain, summarize, define, compare, or look up information from the student's uploaded PDF.",
+    "outside_pdf": "An explicit request for information beyond or outside the PDF, from general knowledge, or not present in the PDF.",
+    "task_todo": "An explicit request to add a task to the student's to-do list.",
+    "task_timer": "An explicit request to start a Pomodoro or focus timer.",
+    "task_note": "An explicit request to save text to the student's notes.",
+    "task_quiz": "An explicit request to create or open a quiz.",
+    "task_flashcards": "An explicit request to create or open flashcards.",
+}
 
 
 class SarvamError(Exception):
@@ -61,6 +72,68 @@ def chat(db, user_id, messages, *, tools=None, schema=None, max_tokens=1200):
         except json.JSONDecodeError:
             pass
     return message.content or "", calls
+
+
+def embed(db, user_id, texts: list[str], *, kind: str = "document") -> list[list[float]]:
+    """Embed texts via Token Factory POST /v2/embeddings using embeddinggemma-2 (768-dim unit vectors)."""
+    if not texts:
+        return []
+    if not settings.sarvam_api_key:
+        raise SarvamError("SARVAM_API_KEY is missing from .env")
+    prefix = "task: search result | query: " if kind == "query" else "title: none | text: "
+    inputs = [f"{prefix}{text}" for text in texts]
+    tokens_in = sum(len(item) for item in inputs) / 3  # conservative estimate
+    price = lambda i: (i * settings.rate_embed_per_million) / 1e6
+    usage.check(db, user_id, price(tokens_in))
+    try:
+        res = httpx.post(
+            EMBEDDINGS_URL,
+            headers={"Authorization": f"Bearer {settings.sarvam_api_key}", "Content-Type": "application/json"},
+            json={"model": "embeddinggemma-2", "input": inputs},
+            timeout=30.0,
+        )
+        res.raise_for_status()
+        payload = res.json()
+    except Exception as error:
+        status = getattr(getattr(error, "response", None), "status_code", None)
+        if status == 429:
+            raise SarvamError("Sarvam is busy. Wait a few seconds and try again.") from error
+        raise SarvamError(f"Sarvam embeddings request failed ({status or type(error).__name__}).") from error
+    prompt_tokens = (payload.get("usage") or {}).get("prompt_tokens")
+    usage.record(db, user_id, "embeddings", price(prompt_tokens if prompt_tokens is not None else tokens_in))
+    ordered = sorted(payload.get("data") or [], key=lambda item: item.get("index", 0))
+    vectors = [item["embedding"] for item in ordered]
+    if len(vectors) != len(texts):
+        raise SarvamError("Sarvam embeddings returned an unexpected vector count.")
+    return vectors
+
+
+def classify_message(db, user_id, question: str, *, has_history: bool = False) -> tuple[str | None, float]:
+    """Route a chat message using sarvam-prism (POST /v2/systemone). Returns (choice, confidence)."""
+    tokens_in = (len(question) + 250) / 3  # includes instructions and criteria
+    price = lambda i: (i * settings.rate_prism_per_million) / 1e6
+    usage.check(db, user_id, price(tokens_in))
+    state = {"message": question, "has_conversation_history": has_history}
+    questions = {
+        "route": {
+            "type": "choice",
+            "instructions": (
+                "Classify the student's message into one route. Choose outside_pdf ONLY if the student "
+                "explicitly asks for information beyond, outside, or not present in the PDF or from general knowledge."
+            ),
+            "criteria": PRISM_ROUTE_CRITERIA,
+        }
+    }
+    res = _call(client().decisions.create, model="sarvam-prism", state=state, questions=questions)
+    used = getattr(res, "usage", None)
+    input_tokens = getattr(used, "input_tokens", None) if used else None
+    usage.record(db, user_id, "prism", price(input_tokens if input_tokens is not None else tokens_in))
+    answer = (getattr(res, "answers", None) or {}).get("route")
+    if answer is None:
+        return None, 0.0
+    choice = getattr(answer, "choice", None)
+    confidence = float(getattr(answer, "confidence", 0.0) or 0.0)
+    return choice, confidence
 
 
 def transcribe(db, user_id, audio: bytes, content_type: str, language: str) -> str:

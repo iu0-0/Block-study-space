@@ -49,6 +49,14 @@ OUTSIDE_PREFIXES = {
 }
 UNVERIFIED = "Note: this answer has no page reference, so check it against your PDF."
 HISTORY_LIMIT = 6
+PRISM_CONFIDENCE_THRESHOLD = 0.80
+TASK_ROUTE_TO_TOOL = {
+    "task_todo": "add_todo",
+    "task_timer": "start_timer",
+    "task_note": "save_note",
+    "task_quiz": "make_quiz",
+    "task_flashcards": "make_flashcards",
+}
 PAGE_REF_RE = re.compile(r"\s*\[page (\d+)\]")
 FOLLOWUP_RE = re.compile(r"\b(it|its|this|that|these|those|they|them|their|same|above|previous|another|more|again)\b", re.IGNORECASE)
 OUTSIDE_REQUEST_RE = re.compile(
@@ -120,17 +128,38 @@ def ask(document_id: int, body: Question, user: User = Depends(current_user), db
         if previous:
             previous_query = search_words(db, user.id, previous)
             query = previous_query if not has_topics else f"{previous_query} {query}"
-    chunks = retrieval.find(doc, query)
+    chunks = retrieval.find(doc, query, db=db, user_id=user.id)
+    # Use sarvam-prism only to route. On failure or low confidence, fall back to current behavior
+    # and never allow outside knowledge from an unsure classification.
+    prism_route, prism_confidence = None, 0.0
+    try:
+        candidate, conf = sarvam_client.classify_message(db, user.id, body.question, has_history=bool(recent))
+        if candidate and conf >= PRISM_CONFIDENCE_THRESHOLD:
+            prism_route, prism_confidence = candidate, conf
+    except Exception:
+        prism_route, prism_confidence = None, 0.0
+
     outside_prefix = OUTSIDE_PREFIXES[body.language]
     messages = [{"role": "system", "content": PROMPT.format(language=NAMES[body.language], outside_prefix=outside_prefix)}]
     for item in recent:
         messages.append({"role": "assistant" if item.role == "bot" else "user", "content": item.text[:1500]})
     messages.append({"role": "user", "content": f"PDF passages:\n{retrieval.as_context(chunks)}\n\nQuestion: {body.question}"})
-    text, calls = sarvam_client.chat(db, user.id, messages, tools=tools.TOOLS)
+    selected_tools = tools.TOOLS
+    if prism_route in TASK_ROUTE_TO_TOOL:
+        target_name = TASK_ROUTE_TO_TOOL[prism_route]
+        selected_tools = [t for t in tools.TOOLS if t["function"]["name"] == target_name] or tools.TOOLS
+    text, calls = sarvam_client.chat(db, user.id, messages, tools=selected_tools)
     actions, confirmation = tools.to_actions(calls)
     text = text.strip() or confirmation or "I could not produce an answer. Please ask again."
 
-    allow_outside = asked_outside_pdf(body.question) or asked_outside_pdf(raw_query)
+    # Never allow outside knowledge on an unsure Prism result or without explicit user wording.
+    regex_outside = asked_outside_pdf(body.question) or asked_outside_pdf(raw_query)
+    if prism_route == "outside_pdf":
+        allow_outside = regex_outside
+    elif prism_route is not None:
+        allow_outside = False
+    else:
+        allow_outside = regex_outside
     split_idx = _find_outside_split(text, outside_prefix)
     is_outside_reply = allow_outside and split_idx != -1
 

@@ -70,10 +70,58 @@ def bm25(chunks: list[Chunk], question: str, limit: int = 12) -> list[Chunk]:
     return [chunks[index] for index in sorted(indexes)]
 
 
-def find(doc: Document, question: str, limit: int = 8) -> list[Chunk]:
+def _dot(a: list[float], b: list[float]) -> float:
+    return sum(x * y for x, y in zip(a, b))
+
+
+def vector_rank(chunks: list[Chunk], query_vector: list[float], limit: int = 12) -> list[int]:
+    """Return chunk indexes ordered by cosine similarity (dot product for unit-length vectors)."""
+    scored = []
+    for index, chunk in enumerate(chunks):
+        emb = getattr(chunk, "embedding", None)
+        if not emb or len(emb) != len(query_vector):
+            continue
+        scored.append((_dot(query_vector, emb), index))
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    return [index for _score, index in scored[:limit]]
+
+
+def hybrid_rrf(chunks: list[Chunk], question: str, query_vector: list[float] | None, limit: int = 8) -> list[Chunk]:
+    """Combine BM25 keyword rank with semantic vector rank via Reciprocal Rank Fusion."""
+    keyword_chunks = bm25(chunks, question, limit=max(limit * 2, 12))
+    if not query_vector:
+        return keyword_chunks[:limit]
+    chunk_index = {id(chunk): i for i, chunk in enumerate(chunks)}
+    kw_order = [chunk_index[id(chunk)] for chunk in keyword_chunks]
+    vec_order = vector_rank(chunks, query_vector, limit=max(limit * 2, 12))
+    if not vec_order:
+        return keyword_chunks[:limit]
+    k = 60
+    scores: dict[int, float] = {}
+    for rank, idx in enumerate(kw_order):
+        scores[idx] = scores.get(idx, 0.0) + 1.0 / (k + rank + 1)
+    for rank, idx in enumerate(vec_order):
+        scores[idx] = scores.get(idx, 0.0) + 1.0 / (k + rank + 1)
+    top_indexes = sorted(scores, key=lambda idx: (-scores[idx], idx))[:limit]
+    return [chunks[idx] for idx in sorted(top_indexes)]
+
+
+def find(doc: Document, question: str, limit: int = 8, *, db=None, user_id: int | None = None) -> list[Chunk]:
     total_characters = sum(len(chunk.text) for chunk in doc.chunks)
     if total_characters < 24000:
         return doc.chunks
+    has_embeddings = any(getattr(chunk, "embedding", None) for chunk in doc.chunks)
+    query_vector = None
+    if has_embeddings and db is not None and user_id is not None and question.strip():
+        from . import sarvam_client
+        try:
+            vectors = sarvam_client.embed(db, user_id, [question], kind="query")
+            if vectors:
+                query_vector = vectors[0]
+        except Exception:
+            query_vector = None  # gracefully fall back to keyword search
+    if query_vector is not None:
+        return hybrid_rrf(doc.chunks, question, query_vector, limit)
     return bm25(doc.chunks, question, limit)
 
 

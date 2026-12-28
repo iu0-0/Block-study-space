@@ -1,5 +1,10 @@
+from types import SimpleNamespace
+
+import pytest
+
+from app.config import settings
 from app.database import SessionLocal
-from app.models import Message, User
+from app.models import Message, UsageLog, User
 from app.routers import chat as chat_router
 from app.services import sarvam_client
 
@@ -60,7 +65,7 @@ def test_short_followup_uses_previous_user_question_for_search(alice, document, 
     _seed_messages("alice@example.com", document, [("user", "What is merge sort?"), ("bot", "It sorts lists.")])
     queries = []
 
-    def fake_find(doc, query, limit=8):
+    def fake_find(doc, query, limit=8, **kwargs):
         queries.append(query)
         return doc.chunks
 
@@ -147,3 +152,83 @@ def test_not_covered_uses_fixed_translation_without_translate_call(alice, docume
         assert chat_router.UNVERIFIED not in data["text"]
 
     assert translate_called is False
+
+
+@pytest.mark.test_prism_unit
+def test_prism_classify_message_logs_usage(alice, monkeypatch):
+    captured = {}
+
+    class FakeDecisions:
+        def create(self, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(
+                answers={"route": SimpleNamespace(choice="task_todo", confidence=0.92)},
+                usage=SimpleNamespace(input_tokens=250),
+            )
+
+    monkeypatch.setattr(sarvam_client, "client", lambda: SimpleNamespace(decisions=FakeDecisions()))
+    db = SessionLocal()
+    try:
+        route, conf = sarvam_client.classify_message(db, 1, "add task revise graphs", has_history=False)
+        assert route == "task_todo"
+        assert conf == 0.92
+        assert captured["model"] == "sarvam-prism"
+        assert captured["questions"]["route"]["type"] == "choice"
+        logs = db.query(UsageLog).filter(UsageLog.service == "prism").all()
+        assert len(logs) == 1
+        assert logs[0].credits == round(250 * settings.rate_prism_per_million / 1e6, 4)
+    finally:
+        db.close()
+
+
+def test_prism_unsure_never_allows_outside_knowledge(alice, document, monkeypatch):
+    monkeypatch.setattr(sarvam_client, "classify_message", lambda *args, **kwargs: ("outside_pdf", 0.50))
+    monkeypatch.setattr(sarvam_client, "chat", lambda *args, **kwargs: ("Not from your PDF: extra info.", []))
+
+    # Even when Prism leans outside_pdf with low confidence, it falls back safely.
+    # For a normal question, UNVERIFIED is still appended.
+    res = alice.post(f"/chat/{document}", json={"question": "What is merge sort?"})
+    assert res.status_code == 200
+    assert chat_router.UNVERIFIED in res.json()["text"]
+
+
+def test_prism_confident_pdf_question_blocks_outside_knowledge(alice, document, monkeypatch):
+    monkeypatch.setattr(sarvam_client, "classify_message", lambda *args, **kwargs: ("pdf_question", 0.95))
+    monkeypatch.setattr(sarvam_client, "chat", lambda *args, **kwargs: ("Not from your PDF: extra info.", []))
+
+    res = alice.post(
+        f"/chat/{document}",
+        json={"question": "give something related to the topic which is not present in pdf"},
+    )
+    assert res.status_code == 200
+    assert chat_router.UNVERIFIED in res.json()["text"]
+
+
+def test_prism_confident_task_narrows_tools(alice, document, monkeypatch):
+    captured = {}
+
+    def fake_chat(db, user_id, messages, tools=None, **kwargs):
+        captured["tools"] = tools
+        return "Done.", [("add_todo", {"title": "Revise graphs"})]
+
+    monkeypatch.setattr(sarvam_client, "classify_message", lambda *args, **kwargs: ("task_todo", 0.96))
+    monkeypatch.setattr(sarvam_client, "chat", fake_chat)
+
+    res = alice.post(f"/chat/{document}", json={"question": "add task revise graphs"})
+    assert res.status_code == 200
+    assert [t["function"]["name"] for t in captured["tools"]] == ["add_todo"]
+    assert res.json()["actions"] == [{"name": "add_todo", "value": "Revise graphs"}]
+
+
+def test_prism_error_falls_back_to_existing_behavior(alice, document, monkeypatch):
+    def boom(*args, **kwargs):
+        raise sarvam_client.SarvamError("prism down")
+
+    monkeypatch.setattr(sarvam_client, "classify_message", boom)
+    monkeypatch.setattr(sarvam_client, "chat", lambda *args, **kwargs: ("Not from your PDF: Quick sort uses a pivot.", []))
+
+    exact = "give something related to the topic which is not present in pdf"
+    res = alice.post(f"/chat/{document}", json={"question": exact})
+    assert res.status_code == 200
+    assert chat_router.UNVERIFIED not in res.json()["text"]
+

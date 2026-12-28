@@ -137,6 +137,14 @@ export async function speak(text, language) {
   await new Audio('data:audio/wav;base64,' + audio).play()
 }
 
+export const getVivaStatus = () => request('/viva/status')
+export function vivaWebSocketUrl(documentId, language) {
+  const wsBase = BASE.startsWith('http')
+    ? BASE.replace(/^http/, 'ws')
+    : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}${BASE}`
+  return `${wsBase}/viva/${documentId}/ws?language=${encodeURIComponent(language)}`
+}
+
 // -> [{ question, options: string[], answer: number, explanation }]
 export async function makeQuiz(documentId) {
   return postJson('/quizzes', { documentId })

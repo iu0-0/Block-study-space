@@ -57,7 +57,17 @@ def process(document_id: int) -> None:
             passages = [(number, part) for number, text in enumerate(pages, 1) for part in split(text)]
             if not passages:
                 raise ValueError("No readable text was found in this PDF.")
-            doc.chunks = [Chunk(page=n, text=t) for n, t in passages]
+            embeddings: list[list[float] | None] = [None] * len(passages)
+            try:
+                batch_size = 32
+                texts = [part for _page, part in passages]
+                for start in range(0, len(texts), batch_size):
+                    batch = texts[start:start + batch_size]
+                    vectors = sarvam_client.embed(db, doc.user_id, batch, kind="document")
+                    embeddings[start:start + len(vectors)] = vectors
+            except Exception as embed_error:
+                log.warning("Embedding document %s failed; falling back to keyword search: %s", document_id, embed_error)
+            doc.chunks = [Chunk(page=n, text=t, embedding=emb) for (n, t), emb in zip(passages, embeddings)]
             doc.page_count, doc.status = len(pages), "ready"
         except Exception as error:
             log.exception("Processing document %s failed", document_id)

@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .config import settings
-from .routers import auth, chat, documents, flashcards, notes, pomodoro, quizzes, todos, tracks, translate, voice, workspace
+from .routers import auth, chat, documents, flashcards, notes, pomodoro, quizzes, todos, tracks, translate, viva, voice, workspace
 from .services.sarvam_client import SarvamError
 
 logging.basicConfig(level=logging.INFO)
@@ -28,7 +28,7 @@ def sarvam_failed(request: Request, error: SarvamError):
     return JSONResponse({"detail": str(error)}, status_code=502)
 
 
-for module in (auth, documents, chat, voice, translate, quizzes, flashcards, notes, todos, pomodoro, tracks, workspace):
+for module in (auth, documents, chat, voice, translate, quizzes, flashcards, notes, todos, pomodoro, tracks, workspace, viva):
     app.include_router(module.router)
     app.include_router(module.router, prefix="/api")
 

@@ -117,6 +117,14 @@ export async function transcribe(blob, language) {
   return request('/voice/transcribe', { method: 'POST', body: form })
 }
 
+// audio Blob -> { text } (cleaned & punctuated via /v2/dictate)
+export async function dictate(blob, language) {
+  const form = new FormData()
+  form.append('file', blob, 'note.webm')
+  form.append('language', language)
+  return request('/voice/dictate', { method: 'POST', body: form })
+}
+
 // Fetch speech audio as base64 WAV (supports AbortSignal cancellation).
 export async function fetchSpeech(text, language, signal) {
   const { audio } = await postJson('/voice/speak', { text, language }, signal)

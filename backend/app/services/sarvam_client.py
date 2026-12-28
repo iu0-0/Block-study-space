@@ -16,6 +16,7 @@ VOICES = {
     "gu-IN": "pooja_gu_conversational", "kn-IN": "chaitra_kn_narration", "pa-IN": "harpreet_pa_narration",
 }
 NO_VOICE = {"as-IN", "ur-IN"}
+DICTATE_LANGUAGE_MAP = {"od-IN": "or-IN"}  # /v2/dictate uses or-IN for Odia
 
 
 class SarvamError(Exception):
@@ -70,6 +71,18 @@ def transcribe(db, user_id, audio: bytes, content_type: str, language: str) -> s
                 model="saaras:v4", mode="transcribe", language_code=language)
     usage.record(db, user_id, "speech_to_text", cost)
     return res.transcript
+
+
+def dictate(db, user_id, audio: bytes, content_type: str, language: str) -> str:
+    """Turn a clip of up to 30 seconds into clean, punctuated text via POST /v2/dictate."""
+    cost = settings.rate_dictate_per_minute / 2  # charge as a full 30 s clip
+    usage.check(db, user_id, cost)
+    mime = content_type.split(";")[0] or "audio/webm"
+    dictate_lang = DICTATE_LANGUAGE_MAP.get(language, language)
+    res = _call(client().dictate.transcribe, file=("note.webm", io.BytesIO(audio), mime),
+                model="dictate-v1", language_code=dictate_lang)
+    usage.record(db, user_id, "dictate", cost)
+    return res.text or res.transcript or ""
 
 
 def speak(db, user_id, text: str, language: str) -> str:

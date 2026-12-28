@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import PixelIcon from '../../components/PixelIcon.jsx'
+import { dictate } from '../../lib/api.js'
 import { useRecorder } from '../../lib/useRecorder.js'
 
 const SAVE_LABELS = {
@@ -12,7 +13,7 @@ const SAVE_LABELS = {
 
 export default function Notes({ notes, setNotes, language, demo = false, saveState = 'saved' }) {
   const [notice, setNotice] = useState('')
-  const voice = useRecorder(language, (text) => setNotes((n) => (n ? n + '\n' : '') + text))
+  const voice = useRecorder(language, (text) => text && setNotes((n) => (n ? n + '\n' : '') + text), dictate)
 
   function toggleVoice() {
     if (demo) {

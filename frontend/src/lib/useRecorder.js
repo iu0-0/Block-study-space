@@ -3,7 +3,7 @@ import { transcribe } from './api.js'
 
 const MAX_MS = 29000 // the Sarvam REST speech API takes clips up to 30 s
 
-export function useRecorder(language, onText) {
+export function useRecorder(language, onText, transcribeFn = transcribe) {
   const [status, setStatus] = useState('idle') // idle | recording | working
   const [error, setError] = useState('')
   const rec = useRef(null)
@@ -23,7 +23,7 @@ export function useRecorder(language, onText) {
         stream.getTracks().forEach((t) => t.stop())
         setStatus('working')
         try {
-          const { text } = await transcribe(new Blob(chunks, { type: r.mimeType }), language)
+          const { text } = await transcribeFn(new Blob(chunks, { type: r.mimeType }), language)
           onText(text)
         } catch (e) {
           setError(e.message)

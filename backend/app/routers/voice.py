@@ -19,6 +19,14 @@ def transcribe(file: UploadFile, language: Language = Form("en-IN"), user: User 
     return {"text": sarvam_client.transcribe(db, user.id, audio, file.content_type or "", language)}
 
 
+@router.post("/dictate")
+def dictate(file: UploadFile, language: Language = Form("en-IN"), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    audio = file.file.read(MAX_AUDIO + 1)
+    if not audio or len(audio) > MAX_AUDIO:
+        raise HTTPException(413, "Record a clip of up to 30 seconds.")
+    return {"text": sarvam_client.dictate(db, user.id, audio, file.content_type or "", language)}
+
+
 @router.post("/speak")
 def speak(body: Speech, user: User = Depends(current_user), db: Session = Depends(get_db)):
     return {"audio": sarvam_client.speak(db, user.id, body.text, body.language)}

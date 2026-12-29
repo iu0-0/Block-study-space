@@ -67,9 +67,13 @@ def allowed_session_seconds(db: Session, user_id: int) -> int:
     return minutes * 60
 
 
+def _agent_api_key() -> str:
+    return settings.sarvam_agent_api_key or settings.sarvam_api_key
+
+
 def is_configured() -> bool:
     return bool(
-        settings.sarvam_api_key
+        _agent_api_key()
         and settings.sarvam_agent_org_id
         and settings.sarvam_agent_workspace_id
         and settings.sarvam_agent_app_id
@@ -152,7 +156,7 @@ def _create_sarvam_agent(*, user: User, language: str, excerpt: str, audio_inter
         },
     )
     return AsyncSamvaadAgent(
-        api_key=SecretStr(settings.sarvam_api_key),
+        api_key=SecretStr(_agent_api_key()),
         config=config,
         audio_interface=audio_interface,
         transcript_callback=transcript_callback,
@@ -199,7 +203,7 @@ class _WebSocketAudioBridge(_BaseAudioInterface):
 def _friendly_start_error(exc: Exception) -> str:
     msg = str(exc)
     if "401" in msg or "403" in msg:
-        return "Sarvam Voice Agent rejected the API key or agent IDs (HTTP 401/403). Check SARVAM_API_KEY and SARVAM_AGENT_*."
+        return "Sarvam Voice Agent rejected the API key or agent IDs (HTTP 401/403). Check SARVAM_AGENT_API_KEY (Voice Agents key) and SARVAM_AGENT_*."
     if "404" in msg:
         return "Sarvam Voice Agent was not found (HTTP 404). Check SARVAM_AGENT_ORG_ID, WORKSPACE_ID, and APP_ID, and make sure the agent is published."
     if "429" in msg:

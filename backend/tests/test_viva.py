@@ -206,6 +206,14 @@ def test_viva_ticket_validates_config_and_authenticates_ws(alice, document, monk
         ws.send_text("stop")
 
 
+def test_viva_uses_dedicated_agent_api_key_when_set(monkeypatch):
+    monkeypatch.setattr(settings, "sarvam_api_key", "general-key")
+    monkeypatch.setattr(settings, "sarvam_agent_api_key", "voice-agent-key")
+    assert viva_router._agent_api_key() == "voice-agent-key"
+    monkeypatch.setattr(settings, "sarvam_agent_api_key", "")
+    assert viva_router._agent_api_key() == "general-key"
+
+
 def test_viva_ws_surfaces_friendly_agent_start_error(alice, document, monkeypatch):
     monkeypatch.setattr(settings, "sarvam_api_key", "test-key")
     monkeypatch.setattr(settings, "sarvam_agent_org_id", "org")

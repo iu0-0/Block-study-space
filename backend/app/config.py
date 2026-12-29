@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     rate_voice_agent_per_minute: float = 3.50
 
     # Sarvam Voice Agents (Samvaad) — backend-only, never exposed to the browser
+    sarvam_agent_api_key: str = ""
     sarvam_agent_org_id: str = ""
     sarvam_agent_workspace_id: str = ""
     sarvam_agent_app_id: str = ""

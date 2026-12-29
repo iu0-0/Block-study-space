@@ -92,8 +92,9 @@ def test_viva_ws_mocked_session_bridges_and_logs_usage(alice, document, monkeypa
         async def start(self):
             await self.bridge.start(self.on_audio)
 
-        async def on_audio(self, data):
+        async def on_audio(self, data, frame_count):
             captured["audio_in"] = data
+            captured["frame_count"] = frame_count
             await self.bridge.output(b"\x01\x00\x02\x00")
 
         async def wait_for_connect(self, timeout=15.0):
@@ -119,6 +120,7 @@ def test_viva_ws_mocked_session_bridges_and_logs_usage(alice, document, monkeypa
         ws.send_text("stop")
 
     assert captured["audio_in"] == b"\x00\x00\x01\x00"
+    assert captured["frame_count"] == 2
     assert captured["stopped"] is True
     assert "Merge sort" in captured["excerpt"]
 

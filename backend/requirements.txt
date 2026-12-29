@@ -8,6 +8,7 @@ python-multipart>=0.0.9
 pyjwt>=2.9
 bcrypt>=4.2
 sarvamai==0.1.52
+sarvam-conv-ai-sdk==1.1.1
 pymupdf>=1.24
 psycopg[binary]>=3.2         # only needed for PostgreSQL
 pytest>=8

@@ -321,6 +321,12 @@ textarea { width: 100%; resize: vertical; }
 .btn.demo-entry { background: var(--surface); color: var(--text); border: 1px dashed var(--primary); }
 .btn.demo-entry:hover { background: var(--soft); }
 .signin-note { color: var(--muted); font-size: .78rem; }
+.signin-link { justify-self: end; background: none; border: 0; padding: 0; color: var(--primary); font-size: .82rem; font-weight: 700; text-decoration: underline; }
+.signin-links { display: grid; gap: 8px; }
+.success-msg { margin: 0; color: #4e6e1d; font-size: .85rem; font-weight: 700; }
+[data-theme='dark'] .success-msg { color: #a7f086; }
+.pw-section { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.pw-section h3 { margin: 0; font-family: var(--pixel); font-size: .95rem; }
 
 @media (max-width: 1100px) {
   .brand span { font-size: 1.1rem; }

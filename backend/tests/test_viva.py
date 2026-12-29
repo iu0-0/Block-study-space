@@ -204,3 +204,33 @@ def test_viva_ticket_validates_config_and_authenticates_ws(alice, document, monk
     with cookieless.websocket_connect(f"/viva/{document}/ws?language=en-IN&ticket={ticket}") as ws:
         assert ws.receive_json()["type"] == "ready"
         ws.send_text("stop")
+
+
+def test_viva_ws_surfaces_friendly_agent_start_error(alice, document, monkeypatch):
+    monkeypatch.setattr(settings, "sarvam_api_key", "test-key")
+    monkeypatch.setattr(settings, "sarvam_agent_org_id", "org")
+    monkeypatch.setattr(settings, "sarvam_agent_workspace_id", "ws")
+    monkeypatch.setattr(settings, "sarvam_agent_app_id", "app")
+    monkeypatch.setattr(settings, "daily_credit_limit", 100.0)
+
+    class FailingAgent:
+        async def start(self):
+            raise Exception("Failed to get signed URL: 404")
+
+        async def stop(self):
+            pass
+
+    monkeypatch.setattr(viva_router, "_create_sarvam_agent", lambda **kwargs: FailingAgent())
+
+    with alice.websocket_connect(f"/viva/{document}/ws?language=en-IN") as ws:
+        msg = ws.receive_json()
+        assert msg["type"] == "error"
+        assert "404" in msg["message"]
+        assert "SARVAM_AGENT_ORG_ID" in msg["message"]
+
+    # No credits should be billed when start() fails
+    db = SessionLocal()
+    try:
+        assert db.query(UsageLog).filter(UsageLog.service == "voice_agent").count() == 0
+    finally:
+        db.close()

@@ -7,6 +7,7 @@ Security design (Option A):
 - Sessions are capped at 5 minutes (300 s) and billed in 60-second pulses.
 """
 import asyncio
+import logging
 import math
 import re
 import time
@@ -14,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from starlette.websockets import WebSocketState
 from sqlalchemy.orm import Session
 
 from ..config import settings
@@ -23,6 +25,7 @@ from ..models import Document, User
 from ..services import retrieval, usage
 
 router = APIRouter(prefix="/viva", tags=["viva"])
+log = logging.getLogger(__name__)
 MAX_SESSION_SECONDS = 300
 MAX_EXCERPT_CHARS = 2500
 SAMPLE_RATE = 16000
@@ -173,18 +176,38 @@ class _WebSocketAudioBridge(_BaseAudioInterface):
         self.input_callback = input_callback
 
     async def output(self, audio: bytes, sample_rate: int = SAMPLE_RATE):
-        if audio:
-            await self.websocket.send_bytes(audio)
+        if audio and self.websocket.client_state == WebSocketState.CONNECTED:
+            try:
+                await self.websocket.send_bytes(audio)
+            except Exception:
+                pass
 
     def interrupt(self):
+        if self.websocket.client_state != WebSocketState.CONNECTED:
+            return
         try:
             loop = asyncio.get_running_loop()
-            loop.create_task(self.websocket.send_json({"type": "interrupt"}))
+            task = loop.create_task(self.websocket.send_json({"type": "interrupt"}))
+            task.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
         except RuntimeError:
             pass
 
     async def stop(self):
         self.input_callback = None
+
+
+def _friendly_start_error(exc: Exception) -> str:
+    msg = str(exc)
+    if "401" in msg or "403" in msg:
+        return "Sarvam Voice Agent rejected the API key or agent IDs (HTTP 401/403). Check SARVAM_API_KEY and SARVAM_AGENT_*."
+    if "404" in msg:
+        return "Sarvam Voice Agent was not found (HTTP 404). Check SARVAM_AGENT_ORG_ID, WORKSPACE_ID, and APP_ID, and make sure the agent is published."
+    if "429" in msg:
+        return "Sarvam Voice Agent is busy (HTTP 429). Wait a few seconds and try again."
+    status_match = re.search(r"\b([45]\d{2})\b", msg)
+    if status_match:
+        return f"Sarvam Voice Agent returned HTTP {status_match.group(1)} while starting the session."
+    return f"Could not start Sarvam Voice Agent ({type(exc).__name__})."
 
 
 @router.get("/status")
@@ -289,7 +312,14 @@ async def viva_session(websocket: WebSocket, document_id: int, language: str = "
             await websocket.close(code=4503)
             return
 
-        await agent.start()
+        try:
+            await agent.start()
+        except Exception as exc:
+            log.warning("Sarvam Voice Agent start failed for doc %s: %s", document_id, exc)
+            await websocket.send_json({"type": "error", "message": _friendly_start_error(exc)})
+            await websocket.close(code=4502)
+            return
+
         connected = await agent.wait_for_connect(timeout=15.0)
         if not connected:
             await websocket.send_json({"type": "error", "message": "Could not connect to the Sarvam voice agent."})
@@ -300,31 +330,59 @@ async def viva_session(websocket: WebSocket, document_id: int, language: str = "
         await websocket.send_json({"type": "ready", "maxSeconds": session_limit_seconds})
 
         deadline = started_at + session_limit_seconds
-        while True:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                await websocket.send_json({"type": "ended", "reason": "Session limit reached."})
-                break
-            try:
-                message = await asyncio.wait_for(websocket.receive(), timeout=remaining)
-            except asyncio.TimeoutError:
-                await websocket.send_json({"type": "ended", "reason": "Session limit reached."})
-                break
-            if message.get("type") == "websocket.disconnect":
-                break
-            audio_bytes = message.get("bytes")
-            if audio_bytes and bridge.input_callback:
-                frame_count = len(audio_bytes) // 2  # 16-bit PCM mono = 2 bytes/frame
-                if frame_count > 0:
-                    await bridge.input_callback(audio_bytes, frame_count)
-            elif message.get("text"):
-                if message["text"] == "stop":
+        disconnect_waiter = asyncio.create_task(agent.wait_for_disconnect()) if hasattr(agent, "wait_for_disconnect") else None
+        try:
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    await websocket.send_json({"type": "ended", "reason": "Session limit reached."})
                     break
+                recv_task = asyncio.create_task(websocket.receive())
+                wait_tasks = [recv_task]
+                if disconnect_waiter is not None:
+                    wait_tasks.append(disconnect_waiter)
+                done, _pending = await asyncio.wait(wait_tasks, timeout=remaining, return_when=asyncio.FIRST_COMPLETED)
+                if not done:
+                    recv_task.cancel()
+                    try:
+                        await recv_task
+                    except (asyncio.CancelledError, Exception):
+                        pass
+                    await websocket.send_json({"type": "ended", "reason": "Session limit reached."})
+                    break
+                if disconnect_waiter is not None and disconnect_waiter in done:
+                    if recv_task not in done:
+                        recv_task.cancel()
+                        try:
+                            await recv_task
+                        except (asyncio.CancelledError, Exception):
+                            pass
+                    await websocket.send_json({"type": "ended", "reason": "Voice agent session ended."})
+                    break
+                message = recv_task.result()
+                if message.get("type") == "websocket.disconnect":
+                    break
+                audio_bytes = message.get("bytes")
+                if audio_bytes and bridge.input_callback:
+                    frame_count = len(audio_bytes) // 2  # 16-bit PCM mono = 2 bytes/frame
+                    if frame_count > 0:
+                        await bridge.input_callback(audio_bytes, frame_count)
+                elif message.get("text"):
+                    if message["text"] == "stop":
+                        break
+        finally:
+            if disconnect_waiter is not None and not disconnect_waiter.done():
+                disconnect_waiter.cancel()
+                try:
+                    await disconnect_waiter
+                except (asyncio.CancelledError, Exception):
+                    pass
     except WebSocketDisconnect:
         pass
-    except Exception:
+    except Exception as exc:
+        log.exception("Viva session failed unexpectedly for doc %s", document_id)
         try:
-            await websocket.send_json({"type": "error", "message": "Viva session ended unexpectedly."})
+            await websocket.send_json({"type": "error", "message": f"Viva session ended unexpectedly ({type(exc).__name__})."})
         except Exception:
             pass
     finally:

@@ -56,6 +56,11 @@ export const me = () => request('/auth/me')
 export const login = (email, password) => postJson('/auth/login', { email, password })
 export const register = (email, password) => postJson('/auth/register', { email, password })
 export const logout = () => request('/auth/logout', { method: 'POST' })
+export const changePassword = (currentPassword, newPassword) =>
+  postJson('/auth/change-password', { current_password: currentPassword, new_password: newPassword })
+export const forgotPassword = (email) => postJson('/auth/forgot-password', { email })
+export const resetPassword = (token, newPassword) =>
+  postJson('/auth/reset-password', { token, new_password: newPassword })
 export const updateProfile = (name, profilePicture) =>
   request('/auth/profile', {
     method: 'PUT',

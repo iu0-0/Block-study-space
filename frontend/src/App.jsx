@@ -12,7 +12,7 @@ import Flashcards from './features/study/Flashcards.jsx'
 import Quiz from './features/study/Quiz.jsx'
 import TodoList from './features/todo/TodoList.jsx'
 import SignIn from './features/auth/SignIn.jsx'
-import { checkinStreak, getWorkspace, listDocuments, logout, me, recordPomodoro, saveWorkspace, updateProfile } from './lib/api.js'
+import { changePassword, checkinStreak, getWorkspace, listDocuments, logout, me, recordPomodoro, saveWorkspace, updateProfile } from './lib/api.js'
 import { DEMO_DOC, DEMO_NOTES, DEMO_TODOS } from './lib/demo.js'
 import { usePomodoro } from './state/usePomodoro.js'
 
@@ -34,6 +34,12 @@ export default function App() {
   const [name, setName] = useState('')
   const [avatar, setAvatar] = useState('')
   const [avatarError, setAvatarError] = useState('')
+  const [currentPw, setCurrentPw] = useState('')
+  const [newPw, setNewPw] = useState('')
+  const [confirmPw, setConfirmPw] = useState('')
+  const [pwBusy, setPwBusy] = useState(false)
+  const [pwError, setPwError] = useState('')
+  const [pwNotice, setPwNotice] = useState('')
   const [language, setLanguage] = useState('en-IN')
   const [focusMinutes, setFocusMinutes] = useState(0)
   const [streak, setStreak] = useState({ streakCount: 0, bestStreak: 0, activeToday: false, days: [] })
@@ -238,7 +244,34 @@ export default function App() {
 
   function closePage() {
     if (page === 'Profile') saveProfile()
+    setCurrentPw('')
+    setNewPw('')
+    setConfirmPw('')
+    setPwError('')
+    setPwNotice('')
     setPage(null)
+  }
+
+  async function submitPasswordChange(e) {
+    e.preventDefault()
+    setPwError('')
+    setPwNotice('')
+    if (newPw !== confirmPw) {
+      setPwError('New passwords do not match.')
+      return
+    }
+    setPwBusy(true)
+    try {
+      const res = await changePassword(currentPw, newPw)
+      setCurrentPw('')
+      setNewPw('')
+      setConfirmPw('')
+      setPwNotice(res.message || 'Password updated.')
+    } catch (err) {
+      setPwError(err.message)
+    } finally {
+      setPwBusy(false)
+    }
   }
 
   function updateAvatar(event) {
@@ -475,6 +508,47 @@ export default function App() {
                 </div>
                 {avatarError && <p className="error" role="alert">{avatarError}</p>}
                 <label>Display name<input value={name} onChange={(e) => setName(e.target.value)} /></label>
+                <form className="pw-section" onSubmit={submitPasswordChange}>
+                  <h3>Change password</h3>
+                  <label>
+                    Current password
+                    <input
+                      type="password"
+                      autoComplete="current-password"
+                      value={currentPw}
+                      onChange={(e) => setCurrentPw(e.target.value)}
+                      required
+                    />
+                  </label>
+                  <label>
+                    New password
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      value={newPw}
+                      onChange={(e) => setNewPw(e.target.value)}
+                      required
+                      placeholder="At least 8 characters"
+                    />
+                  </label>
+                  <label>
+                    Confirm new password
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      value={confirmPw}
+                      onChange={(e) => setConfirmPw(e.target.value)}
+                      required
+                    />
+                  </label>
+                  {pwError && <p className="error" role="alert">{pwError}</p>}
+                  {pwNotice && <p className="success-msg" role="status">{pwNotice}</p>}
+                  <button className="btn ghost" type="submit" disabled={pwBusy}>
+                    {pwBusy ? 'Updating...' : 'Update password'}
+                  </button>
+                </form>
               </>
             )}
             {page === 'Settings' && (

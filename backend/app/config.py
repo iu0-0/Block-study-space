@@ -40,5 +40,13 @@ class Settings(BaseSettings):
     sarvam_agent_workspace_id: str = ""
     sarvam_agent_app_id: str = ""
 
+    # Optional SMTP settings for password reset emails
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_use_tls: bool = True
+
 
 settings = Settings()

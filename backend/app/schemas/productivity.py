@@ -46,6 +46,26 @@ class WorkspaceIn(BaseModel):
     language: Language = "en-IN"
 
 
+class StreakDay(BaseModel):
+    date: str
+    label: str
+    active: bool
+    today: bool = False
+
+
+class StreakOut(BaseModel):
+    streakCount: int = 0
+    bestStreak: int = 0
+    lastActiveDate: str | None = None
+    activeToday: bool = False
+    days: list[StreakDay] = Field(default_factory=list)
+
+
 class WorkspaceOut(WorkspaceIn):
     focusMinutes: int = 0
     initialized: bool = False
+    streakCount: int = 0
+    bestStreak: int = 0
+    lastActiveDate: str | None = None
+    activeToday: bool = False
+    days: list[StreakDay] = Field(default_factory=list)

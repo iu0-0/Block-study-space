@@ -55,6 +55,15 @@ def max_session_cost() -> float:
     return pulse_cost(MAX_SESSION_SECONDS)
 
 
+def allowed_session_seconds(db: Session, user_id: int) -> int:
+    """Reserve only 1 pulse upfront and cap session length by remaining credit budget."""
+    min_cost = pulse_cost(60)
+    usage.check(db, user_id, min_cost)
+    left = usage.remaining(db, user_id)
+    minutes = min(MAX_SESSION_SECONDS // 60, max(1, int(left // settings.rate_voice_agent_per_minute)))
+    return minutes * 60
+
+
 def is_configured() -> bool:
     return bool(
         settings.sarvam_api_key
@@ -198,7 +207,7 @@ def create_ticket(document_id: int, user: User = Depends(current_user), db: Sess
     doc = own(db, Document, document_id, user)
     if doc.status != "ready":
         raise HTTPException(409, "Wait until the PDF finishes processing.")
-    usage.check(db, user.id, max_session_cost())
+    allowed_seconds = allowed_session_seconds(db, user.id)
     try:
         import sarvam_conv_ai_sdk  # noqa: F401
     except ImportError:
@@ -208,7 +217,7 @@ def create_ticket(document_id: int, user: User = Depends(current_user), db: Sess
         )
     return {
         "ticket": _make_ticket(user.id, doc.id),
-        "maxSeconds": MAX_SESSION_SECONDS,
+        "maxSeconds": allowed_seconds,
     }
 
 
@@ -247,9 +256,9 @@ async def viva_session(websocket: WebSocket, document_id: int, language: str = "
             return
 
         try:
-            usage.check(db, user.id, max_session_cost())
+            session_limit_seconds = allowed_session_seconds(db, user.id)
         except Exception as exc:
-            detail = getattr(exc, "detail", "Credit limit reached for a 5-minute viva session.")
+            detail = getattr(exc, "detail", "Credit limit reached for Viva practice.")
             await websocket.send_json({"type": "error", "message": str(detail)})
             await websocket.close(code=4429)
             return
@@ -288,18 +297,18 @@ async def viva_session(websocket: WebSocket, document_id: int, language: str = "
             return
 
         started_at = time.monotonic()
-        await websocket.send_json({"type": "ready", "maxSeconds": MAX_SESSION_SECONDS})
+        await websocket.send_json({"type": "ready", "maxSeconds": session_limit_seconds})
 
-        deadline = started_at + MAX_SESSION_SECONDS
+        deadline = started_at + session_limit_seconds
         while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                await websocket.send_json({"type": "ended", "reason": "5-minute limit reached."})
+                await websocket.send_json({"type": "ended", "reason": "Session limit reached."})
                 break
             try:
                 message = await asyncio.wait_for(websocket.receive(), timeout=remaining)
             except asyncio.TimeoutError:
-                await websocket.send_json({"type": "ended", "reason": "5-minute limit reached."})
+                await websocket.send_json({"type": "ended", "reason": "Session limit reached."})
                 break
             if message.get("type") == "websocket.disconnect":
                 break

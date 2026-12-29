@@ -99,6 +99,10 @@ export function createVivaSession({ documentId, language, onState, onTranscript,
     try {
       const res = await createVivaTicket(documentId)
       ticket = res?.ticket
+      if (res?.maxSeconds) {
+        secondsLeft = res.maxSeconds
+        onTick?.(secondsLeft)
+      }
     } catch (error) {
       onError?.(error?.message || 'Could not start Viva practice.')
       cleanup('idle')

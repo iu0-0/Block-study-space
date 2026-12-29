@@ -74,6 +74,31 @@ def test_viva_ws_respects_credit_limit(alice, document, monkeypatch):
         assert "limit" in msg["message"].lower()
 
 
+def test_viva_ticket_caps_duration_instead_of_blocking_partial_budget(alice, document, monkeypatch):
+    import sys
+    from types import ModuleType
+    from app.services import usage
+
+    monkeypatch.setattr(settings, "sarvam_api_key", "test-key")
+    monkeypatch.setattr(settings, "sarvam_agent_org_id", "org")
+    monkeypatch.setattr(settings, "sarvam_agent_workspace_id", "ws")
+    monkeypatch.setattr(settings, "sarvam_agent_app_id", "app")
+    monkeypatch.setattr(settings, "daily_credit_limit", 30.0)
+    monkeypatch.setitem(sys.modules, "sarvam_conv_ai_sdk", ModuleType("sarvam_conv_ai_sdk"))
+
+    # User already spent ₹20 today (only ₹10 left -> previously blocked because ₹17.50 > ₹10!)
+    db = SessionLocal()
+    try:
+        usage.record(db, 1, "chat", 20.0)
+    finally:
+        db.close()
+
+    res = alice.post(f"/viva/{document}/ticket")
+    assert res.status_code == 200
+    # ₹10 left at ₹3.50/min => 2 full minutes = 120 seconds allowed
+    assert res.json()["maxSeconds"] == 120
+
+
 def test_viva_ws_mocked_session_bridges_and_logs_usage(alice, document, monkeypatch):
     monkeypatch.setattr(settings, "sarvam_api_key", "test-key")
     monkeypatch.setattr(settings, "sarvam_agent_org_id", "org")

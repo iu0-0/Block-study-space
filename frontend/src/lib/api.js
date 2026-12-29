@@ -63,6 +63,7 @@ export const updateProfile = (name, profilePicture) =>
     body: JSON.stringify({ name, profile_picture: profilePicture }),
   })
 export const getWorkspace = () => request('/workspace')
+export const checkinStreak = () => postJson('/workspace/checkin', {})
 export const saveWorkspace = (data, { keepalive = false } = {}) =>
   request('/workspace', {
     method: 'PUT',

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import Ambience from './components/Ambience.jsx'
 import Panel from './components/Panel.jsx'
 import PixelIcon from './components/PixelIcon.jsx'
 import Scene from './components/Scene.jsx'
+import StreakBar from './components/StreakBar.jsx'
 import Chat from './features/chat/Chat.jsx'
 import Music from './features/music/Music.jsx'
 import Notes from './features/notes/Notes.jsx'
@@ -10,7 +12,7 @@ import Flashcards from './features/study/Flashcards.jsx'
 import Quiz from './features/study/Quiz.jsx'
 import TodoList from './features/todo/TodoList.jsx'
 import SignIn from './features/auth/SignIn.jsx'
-import { getWorkspace, listDocuments, logout, me, recordPomodoro, saveWorkspace, updateProfile } from './lib/api.js'
+import { checkinStreak, getWorkspace, listDocuments, logout, me, recordPomodoro, saveWorkspace, updateProfile } from './lib/api.js'
 import { DEMO_DOC, DEMO_NOTES, DEMO_TODOS } from './lib/demo.js'
 import { usePomodoro } from './state/usePomodoro.js'
 
@@ -34,6 +36,7 @@ export default function App() {
   const [avatarError, setAvatarError] = useState('')
   const [language, setLanguage] = useState('en-IN')
   const [focusMinutes, setFocusMinutes] = useState(0)
+  const [streak, setStreak] = useState({ streakCount: 0, bestStreak: 0, activeToday: false, days: [] })
   const [doc, setDoc] = useState(null)
   const [stack, setStack] = useState([]) // open panels, last one on top
   const [menu, setMenu] = useState(false)
@@ -111,8 +114,17 @@ export default function App() {
         setLanguage('en-IN')
       }
       setFocusMinutes(ws.focusMinutes || 0)
+      setStreak({
+        streakCount: ws.streakCount || 0,
+        bestStreak: ws.bestStreak || 0,
+        activeToday: Boolean(ws.activeToday),
+        days: ws.days || [],
+      })
       workspaceReadyRef.current = true
       setSaveState('saved')
+      checkinStreak().then((updated) => {
+        if (updated) setStreak(updated)
+      }, () => {})
     } catch {
       setSaveState('error')
     }
@@ -136,6 +148,7 @@ export default function App() {
     setTheme('dark')
     setLanguage('en-IN')
     setFocusMinutes(0)
+    setStreak({ streakCount: 0, bestStreak: 0, activeToday: false, days: [] })
     setDoc(DEMO_DOC)
     setStack([])
     setMenu(false)
@@ -150,6 +163,7 @@ export default function App() {
     setTodoLists(DEFAULT_LISTS())
     setActiveTodoId('default')
     setFocusMinutes(0)
+    setStreak({ streakCount: 0, bestStreak: 0, activeToday: false, days: [] })
     setDoc(null)
     setStack([])
     setMenu(false)
@@ -307,6 +321,7 @@ export default function App() {
     return (
       <main className="app">
         <Scene theme={theme} />
+        <Ambience />
         <SignIn onDone={applyUser} onDemo={enterDemo} />
       </main>
     )
@@ -316,6 +331,7 @@ export default function App() {
   return (
     <main className="app">
       <Scene theme={theme} />
+      <Ambience />
 
       <header className="topbar">
         <div className="brand"><PixelIcon name="logo" size={36} /><span>Block Study Space</span></div>
@@ -383,6 +399,7 @@ export default function App() {
         {dockButton('cards', 'Flashcards', 'cards')}
       </div>
       <div className="dock right">{dockButton('chat', 'Study chatbot', 'chat', 'top-end')}</div>
+      <StreakBar streak={streak} demo={isDemo} />
 
       <Panel title="Study Buddy" x={window.innerWidth - 440} y={90} width={420} {...panel('chat')}>
         <Chat doc={doc} setDoc={setDoc} language={language} setLanguage={setLanguage} actions={actions} demo={isDemo} open={stack.includes('chat')} />

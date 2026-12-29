@@ -40,4 +40,8 @@ class UserWorkspace(Base):
     active_todo_id: Mapped[str] = mapped_column(default="default")
     theme: Mapped[str] = mapped_column(default="light")
     language: Mapped[str] = mapped_column(default="en-IN")
+    streak_count: Mapped[int] = mapped_column(default=0)
+    best_streak: Mapped[int] = mapped_column(default=0)
+    last_active_date: Mapped[str | None] = mapped_column(default=None)
+    streak_history: Mapped[list] = mapped_column(JSON, default=list)
     updated_at: Mapped[datetime] = mapped_column(default=now, onupdate=now)

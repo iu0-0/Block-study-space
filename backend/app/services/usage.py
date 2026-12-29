@@ -18,6 +18,14 @@ def spent(db: Session, user_id: int | None = None, since: datetime | None = None
     return float(db.scalar(query))
 
 
+def remaining(db: Session, user_id: int) -> float:
+    """How many credits the user can still spend right now (min of daily and total remaining)."""
+    today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    daily_left = settings.daily_credit_limit - spent(db, user_id, today)
+    total_left = settings.total_credit_limit - spent(db)
+    return max(0.0, min(daily_left, total_left))
+
+
 def check(db: Session, user_id: int, estimate: float) -> None:
     """Call BEFORE spending."""
     today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)

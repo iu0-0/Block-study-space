@@ -1,21 +1,21 @@
 # Block Study Space
 
-Block Study Space is a pixel-themed study workspace for reading PDF notes and turning them into interactive learning material. It combines a React/Vite frontend with a FastAPI backend, PostgreSQL or SQLite storage, lightweight keyword passage retrieval, and Sarvam AI for multilingual chat and voice features.
+Block Study Space is a pixel-themed study workspace for reading PDF notes and turning them into interactive learning material. It combines a React/Vite frontend with a FastAPI backend, PostgreSQL or SQLite storage, hybrid keyword and meaning-based passage search, and Sarvam AI for multilingual chat and voice features.
 
 ## Features
 
-- User registration and login with cookie-based JWT authentication
-- PDF upload, text extraction, scanned-page OCR, and lightweight passage retrieval
-- Document-grounded study chat with page references
-- Structured AI answers with key points and concise summaries
+- User registration and login with cookie-based JWT authentication, profile settings and password change
+- PDF upload, text extraction and scanned-page OCR (Document AI)
+- Study chat grounded in the PDF, with page references, short conversation memory and an explicit "beyond the PDF" mode
+- Hybrid PDF search: keyword ranking plus embeddings from Sarvam Token Factory (EmbeddingGemma 2)
+- Message routing with Sarvam Prism for questions and study tasks
 - Generated quizzes and flashcards
-- Speech-to-text and text-to-speech for supported languages
-- Browser speech recording and translation API support
-- Notes, to-do lists, and a Pomodoro timer
-- Light and dark pixel-art themes
-- Adjustable study productivity tools and profile settings
-- Per-user daily and application-wide Sarvam credit limits
-- Optional local music tracks managed by an administrator
+- Voice questions (Saaras), dictated notes (Sarvam Dictate) and read aloud with a Stop button (Bulbul)
+- Viva practice: a spoken examiner on Sarvam Voice Agents (needs a published agent)
+- Notes and to-do lists saved to your account, and a Pomodoro timer
+- Daily study streak synced with your account
+- Light and dark pixel-art themes with animated backgrounds, themed cursors and small animations
+- Per-user daily and application-wide credit limits
 
 ## Screenshots
 
@@ -46,7 +46,7 @@ Block Study Space is a pixel-themed study workspace for reading PDF notes and tu
 - Alembic
 - SQLite or PostgreSQL
 - PyMuPDF
-- Plain-Python BM25-style passage ranking
+- Plain-Python BM25-style ranking combined with embedding similarity
 - Sarvam AI SDK
 
 ## Project structure
@@ -82,7 +82,8 @@ block-study-space/
 - Python 3.11 or newer
 - Node.js 20 or newer
 - npm
-- A Sarvam API key for live AI, OCR, transcription, and speech features
+- A Sarvam API key for AI, OCR, transcription and speech features
+- For Viva practice, a published Sarvam voice agent
 - Docker and Docker Compose are optional
 
 ## Environment configuration
@@ -110,6 +111,9 @@ Important settings:
 | `DAILY_CREDIT_LIMIT` | Estimated credit allowance per user per day |
 | `TOTAL_CREDIT_LIMIT` | Estimated application-wide credit allowance |
 | `VITE_API_URL` | Frontend backend URL, normally `http://localhost:8000` |
+| `SARVAM_AGENT_ORG_ID`, `SARVAM_AGENT_WORKSPACE_ID`, `SARVAM_AGENT_APP_ID` | Viva practice agent (backend only) |
+| `SARVAM_AGENT_API_KEY` | Separate Voice Agents key, if you have one. Otherwise `SARVAM_API_KEY` is used |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Optional email for password reset |
 
 Credit limits are estimated from configured token, OCR, translation, and audio rates; they are not exact billing calculations.
 
@@ -223,8 +227,17 @@ Configure these variables on Render:
 | `FRONTEND_ORIGIN` | Public Vercel frontend URL |
 | `DAILY_CREDIT_LIMIT` | Daily estimated usage limit |
 | `TOTAL_CREDIT_LIMIT` | Application-wide estimated usage limit |
+| `SARVAM_AGENT_*` | Viva practice settings, as above |
 
 Render should use the Dockerfile in `backend/`, expose port `8000`, and run migrations automatically before Uvicorn starts.
+
+## Viva practice setup
+
+1. In the Sarvam dashboard, create a voice agent with no tools other than ending the call.
+2. Add `{{study_material}}` to its instructions as a variable.
+3. Publish it and set the three `SARVAM_AGENT_` IDs on the backend.
+
+The app sends a capped excerpt of the PDF (about 2,500 characters). Sessions last up to 5 minutes and are billed per started minute.
 
 ## Using the application
 
@@ -234,17 +247,21 @@ Render should use the Dockerfile in `backend/`, expose port `8000`, and run migr
 4. Ask questions, generate quizzes or flashcards, or use voice input.
 5. Add study actions to notes and to-do lists.
 6. Use the Pomodoro timer and moveable panels to organize the workspace.
+7. Start Viva practice from the chat panel.
+8. Come back daily to grow your streak.
 
-PDF text is retrieved with lightweight keyword ranking, so uploads do not download or load a local embedding model.
+Embeddings are created through the Sarvam API, so no model is loaded on the server. If they are unavailable, search falls back to keywords.
 
 ## API overview
 
 | Area | Endpoints |
 | --- | --- |
-| Authentication | `/auth/register`, `/auth/login`, `/auth/logout`, `/auth/me`, `/auth/profile` |
+| Authentication | `/auth/register`, `/auth/login`, `/auth/logout`, `/auth/me`, `/auth/profile`, `/auth/change-password`, `/auth/forgot-password`, `/auth/reset-password` |
+| Workspace and streak | `/workspace`, `/workspace/checkin` |
+| Viva practice | `/viva/status`, `/viva/{document_id}/ticket`, `/viva/{document_id}/ws` |
 | Documents | `/documents`, `/documents/{id}` |
 | Chat | `/chat/{document_id}` |
-| Voice | `/voice/transcribe`, `/voice/speak` |
+| Voice | `/voice/transcribe`, `/voice/dictate`, `/voice/speak` |
 | Translation | `/translate` |
 | Quizzes | `/quizzes` |
 | Flashcards | `/flashcards`, `/flashcards/due`, `/flashcards/{id}/review` |
@@ -257,7 +274,7 @@ The complete request and response specification is available in the FastAPI Swag
 
 ## Tests
 
-Backend tests use a temporary SQLite database and do not download an embedding model or spend Sarvam credits.
+Backend tests use a temporary SQLite database and mock Sarvam, so they should not spend credits.
 
 ```bash
 cd backend
@@ -290,9 +307,10 @@ Administrators can upload MP3 tracks through `POST /tracks` in the API documenta
 
 ## Current limitations
 
-- Notes and to-do lists are currently persisted primarily in browser local storage; the backend endpoints are available but are not fully wired into the frontend.
-- The UI embeds a fixed Spotify playlist; administrator-managed tracks through `/tracks` are not connected to the player yet.
-- Chat responses are non-streaming and follow-up prompts do not maintain a full conversational history.
-- The UI does not yet expose every backend feature, including translation and flashcard review scheduling.
-- Speech output is unavailable for some languages.
-- PDF support is limited to PDF files within the configured upload size and page limits.
+- "Review again" on flashcards is not saved, and there is no translate button yet.
+- The player uses a fixed Spotify playlist; tracks uploaded through `/tracks` are not connected to it.
+- Chat answers are not streamed.
+- Viva practice covers only the excerpt it receives, not the whole PDF.
+- Speech and viva practice are unavailable for some languages.
+- Uploaded PDF files are lost on hosts without a persistent disk.
+- PDF uploads are limited by the configured size and page limits.
